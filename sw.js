@@ -1,0 +1,7 @@
+const V='3dtogo-v1';
+const FILES=['./','index.html','manifest.webmanifest','css/theme.css','css/layout.css',
+'js/main.js','js/ui/header.js','js/ui/toolbar.js','js/ui/outliner.js','js/ui/properties.js','js/ui/statusbar.js','js/ui/viewport.js',
+'lib/three/three.module.js','lib/three/three.core.js','lib/three/addons/controls/OrbitControls.js'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V).map(n=>caches.delete(n)))));self.clients.claim();});
+self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});

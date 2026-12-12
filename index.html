@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3dtogo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#303030">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/layout.css">
+<script type="importmap">{"imports":{"three":"./lib/three/three.module.js","three/addons/":"./lib/three/addons/"}}</script>
+</head>
+<body>
+<header id="header"></header>
+<main id="main">
+  <aside id="toolbar"></aside>
+  <section id="viewport"></section>
+  <aside id="side">
+    <div id="outliner" class="panel"></div>
+    <div id="properties" class="panel"></div>
+  </aside>
+</main>
+<footer id="statusbar"></footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
