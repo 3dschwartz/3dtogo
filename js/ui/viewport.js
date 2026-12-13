@@ -1,25 +1,28 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {state,set,on} from '../core/state.js';
+import {cube,key} from '../core/editmesh.js';
+
+const IDLE=[.1,.1,.1],SEL=[1,.65,0];
+const buf=(p,c)=>{const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  if(c) g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); return g;};
 
 export function mountViewport(el){
   const renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.shadowMap.enabled=true;
-  el.appendChild(renderer.domElement);
+  const dom=renderer.domElement; el.appendChild(dom);
 
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x3d3d3d);
-  const cam=new THREE.PerspectiveCamera(40,1,.1,500);
-  cam.position.set(6,5,7);
+  const cam=new THREE.PerspectiveCamera(40,1,.1,500); cam.position.set(6,5,7);
   scene.add(new THREE.GridHelper(20,20,0x808080,0x4a4a4a));
 
-  // Studiolicht (Wireframe/Solid/Material)
   const studio=new THREE.Group();
   studio.add(new THREE.HemisphereLight(0xffffff,0x444444,1.6));
   const head=new THREE.DirectionalLight(0xffffff,1.2); head.position.set(4,8,5); studio.add(head);
   scene.add(studio);
-
-  // Szenenlicht mit Schatten (Modus "Mit Lichtquelle")
   const lit=new THREE.Group();
   lit.add(new THREE.AmbientLight(0xffffff,.3));
   const sun=new THREE.DirectionalLight(0xfff2dd,3); sun.position.set(-4,8,3); sun.castShadow=true;
@@ -29,24 +32,102 @@ export function mountViewport(el){
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; lit.add(floor);
   scene.add(lit);
 
-  const cube=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7}));
-  cube.position.y=.5; cube.castShadow=cube.receiveShadow=true;
-  cube.userData.mat=cube.material; scene.add(cube);
-  const meshes=[cube];
+  // Objekt + Edit-Mesh
+  const em=cube(1);
+  const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
+  const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
+  const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});
+  const obj=new THREE.Mesh(em.geometry(),mat);
+  obj.position.y=.5; obj.castShadow=obj.receiveShadow=true; scene.add(obj);
 
-  const wire=new THREE.MeshBasicMaterial({color:0xdddddd,wireframe:true});
-  const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8});
-  function setShading(mode){
-    studio.visible=mode!=='licht'; lit.visible=mode==='licht';
-    for(const m of meshes) m.material=mode==='wire'?wire:mode==='solid'?solid:m.userData.mat;
+  const ep=em.edges.flatMap(([a,b])=>[...em.v[a],...em.v[b]]);
+  const mk=c=>{const l=new THREE.LineSegments(buf(ep),new THREE.LineBasicMaterial({color:c})); obj.add(l); return l;};
+  const outline=mk(0xffa500), wire=mk(0xdddddd);
+  const coarse=matchMedia('(pointer:coarse)').matches;
+  const lines=new THREE.LineSegments(buf([],[]),new THREE.LineBasicMaterial({vertexColors:true}));
+  const pts=new THREE.Points(buf([],[]),new THREE.PointsMaterial({vertexColors:true,size:coarse?11:7,sizeAttenuation:false}));
+  const fsel=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.4,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  const ov=new THREE.Group(); ov.add(lines,pts,fsel); obj.add(ov);
+
+  // Auswahl: S.v/S.e/S.f; die Mengen der anderen Modi werden daraus abgeleitet
+  const S={v:new Set(),e:new Set(),f:new Set()};
+  const fe=f=>f.map((a,i)=>key(a,f[(i+1)%f.length]));
+  function flush(){
+    if(state.sel==='vertex'){
+      S.e=new Set(em.edges.map(([a,b])=>key(a,b)).filter(k=>k.split('_').every(i=>S.v.has(+i))));
+      S.f=new Set(em.f.map((_,i)=>i).filter(i=>em.f[i].every(j=>S.v.has(j))));
+    }else if(state.sel==='edge'){
+      S.v=new Set([...S.e].flatMap(k=>k.split('_').map(Number)));
+      S.f=new Set(em.f.map((_,i)=>i).filter(i=>fe(em.f[i]).every(k=>S.e.has(k))));
+    }else{
+      S.v=new Set(); S.e=new Set();
+      S.f.forEach(i=>{em.f[i].forEach(j=>S.v.add(j)); fe(em.f[i]).forEach(k=>S.e.add(k));});
+    }
   }
-  setShading('solid');
+  function refresh(){
+    const V=em.v,lp=[],lc=[],pc=[],fp=[];
+    em.edges.forEach(([a,b])=>{lp.push(...V[a],...V[b]); const c=S.e.has(key(a,b))?SEL:IDLE; lc.push(...c,...c);});
+    V.forEach((_,i)=>pc.push(...(S.v.has(i)?SEL:IDLE)));
+    S.f.forEach(i=>{const f=em.f[i]; for(let k=1;k<f.length-1;k++) fp.push(...V[f[0]],...V[f[k]],...V[f[k+1]]);});
+    [[lines,lp,lc],[pts,V.flat(),pc],[fsel,fp]].forEach(([o,p,c])=>{o.geometry.dispose(); o.geometry=buf(p,c);});
+  }
+  function sync(){
+    const edit=state.mode==='edit', light=state.shade==='licht';
+    flush(); refresh();
+    ov.visible=edit; pts.visible=state.sel==='vertex';
+    outline.visible=!edit&&state.selObj; wire.visible=state.shade==='wire';
+    studio.visible=!light; lit.visible=light;
+    obj.material=(state.shade==='solid'||state.shade==='wire')?solid:mat;
+    obj.material.visible=state.shade!=='wire';
+    state.counts={v:S.v.size,e:S.e.size,f:S.f.size,tv:em.v.length,te:em.edges.length,tf:em.f.length};
+  }
+  on(sync); sync();
 
-  const controls=new OrbitControls(cam,renderer.domElement);
-  controls.enableDamping=true;
-  const resize=()=>{const w=el.clientWidth,h=el.clientHeight;
-    renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();};
+  // Klick/Tippen (kein Ziehen, keine Mehrfingergeste)
+  const rc=new THREE.Raycaster();
+  let down=null;
+  dom.addEventListener('pointerdown',e=>{down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;});
+  dom.addEventListener('pointerup',e=>{
+    const d=down; down=null;
+    if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) click(e);
+  });
+  function click(e){
+    const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    const add=e.shiftKey||e.ctrlKey||e.metaKey||state.add;
+    obj.updateMatrixWorld();
+    rc.setFromCamera(new THREE.Vector2(x/r.width*2-1,1-y/r.height*2),cam);
+    if(state.mode==='object'){
+      const hit=rc.intersectObject(obj,false)[0];
+      if(hit||!add) set({selObj:!!hit});
+      return;
+    }
+    const th=coarse?26:12, sm=state.sel; let hit=null;
+    const P=v=>{const w=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld),q=w.clone().project(cam);
+      return {w,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};};
+    const vis=p=>{const d=p.clone().sub(cam.position),L=d.length();
+      rc.set(cam.position,d.normalize()); const h=rc.intersectObject(obj,false)[0]; return !h||h.distance>L-1e-3;};
+    if(sm==='face'){const h=rc.intersectObject(obj,false)[0]; if(h) hit=em.triFace[h.faceIndex];}
+    else if(sm==='vertex'){
+      let b=th;
+      em.v.forEach((v,i)=>{const p=P(v),d=Math.hypot(p.x-x,p.y-y); if(d<b&&vis(p.w)){b=d;hit=i;}});
+    }else{
+      let b=th;
+      em.edges.forEach(([a,c])=>{
+        const A=P(em.v[a]),B=P(em.v[c]),dx=B.x-A.x,dy=B.y-A.y,l2=dx*dx+dy*dy||1;
+        const u=Math.max(0,Math.min(1,((x-A.x)*dx+(y-A.y)*dy)/l2));
+        const d=Math.hypot(A.x+u*dx-x,A.y+u*dy-y);
+        if(d<b&&vis(A.w.clone().lerp(B.w,.5))){b=d;hit=key(a,c);}
+      });
+    }
+    const cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f;
+    if(hit===null){ if(!add) cur.clear(); }
+    else if(add){ cur.has(hit)?cur.delete(hit):cur.add(hit); }
+    else{ cur.clear(); cur.add(hit); }
+    set({tick:performance.now()});
+  }
+
+  const controls=new OrbitControls(cam,dom); controls.enableDamping=true;
+  const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();};
   new ResizeObserver(resize).observe(el); resize();
-  renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,cam);});
-  return {setShading};
+  renderer.setAnimationLoop(()=>{controls.update(); renderer.render(scene,cam);});
 }

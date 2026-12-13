@@ -1,0 +1,9 @@
+const subs=new Set();
+export const state={mode:'object',sel:'vertex',add:false,selObj:false,shade:'solid',counts:null,lang:localStorage.getItem('lang')||'de'};
+export const on=f=>subs.add(f);
+export function set(p){
+  Object.assign(state,p);
+  if(p.lang){localStorage.setItem('lang',p.lang);document.documentElement.lang=p.lang;}
+  subs.forEach(f=>f(p));
+}
+document.documentElement.lang=state.lang;

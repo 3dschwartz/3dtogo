@@ -1,10 +1,16 @@
-const FIELDS=[['Transparenz',0,1,0,'opacity'],['Glanz',0,1,.3,'gloss']];
+import {on} from '../core/state.js';
+import {t} from '../core/i18n.js';
 export function mountProperties(el){
-  el.innerHTML=`<h2>Material</h2><div class="body">
-    <div class="field"><label>Farbe</label><input type="color" value="#c8c8c8"><span></span></div>`+
-    FIELDS.map(([l,mn,mx,v,id])=>`<div class="field"><label>${l}</label>
-      <input type="range" min="${mn}" max="${mx}" step="0.01" value="${v}" data-o="${id}"><output id="${id}">${v.toFixed(2)}</output></div>`).join('')+`</div>`;
-  el.addEventListener('input',e=>{
-    const id=e.target.dataset.o; if(id) el.querySelector('#'+id).value=(+e.target.value).toFixed(2);
-  });
+  const v={color:'#c8c8c8',opacity:0,gloss:.3};
+  const draw=()=>{
+    el.innerHTML=`<h2>${t('panel.material')}</h2><div class="body">
+      <div class="field"><label>${t('mat.color')}</label><input type="color" data-k="color" value="${v.color}"><span></span></div>`+
+      ['opacity','gloss'].map(k=>`<div class="field"><label>${t('mat.'+k)}</label>
+        <input type="range" min="0" max="1" step="0.01" data-k="${k}" value="${v[k]}"><output>${(+v[k]).toFixed(2)}</output></div>`).join('')+`</div>`;
+  };
+  el.oninput=e=>{
+    const k=e.target.dataset.k; if(!k) return;
+    v[k]=e.target.value; if(k!=='color') e.target.nextElementSibling.value=(+v[k]).toFixed(2);
+  };
+  draw(); on(p=>{if('lang' in p) draw();});
 }

@@ -1,8 +1,9 @@
-const TOOLS=[['Auswählen','⬚'],['Verschieben','✥'],['Drehen','⟳'],['Skalieren','⤢']];
+import {on} from '../core/state.js';
+import {t} from '../core/i18n.js';
+const T=[['select','⬚'],['move','✥'],['rotate','⟳'],['scale','⤢']];
 export function mountToolbar(el){
-  el.innerHTML=TOOLS.map(([t,i],n)=>`<button title="${t}" aria-label="${t}"${n?'':' class="active"'}>${i}</button>`).join('');
-  el.addEventListener('click',e=>{
-    const b=e.target.closest('button'); if(!b) return;
-    el.querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
-  });
+  let a=0;
+  const draw=()=>{el.innerHTML=T.map(([k,i],n)=>`<button data-n="${n}" title="${t('tool.'+k)}" aria-label="${t('tool.'+k)}"${n===a?' class="active"':''}>${i}</button>`).join('');};
+  el.onclick=e=>{const b=e.target.closest('button'); if(b){a=+b.dataset.n; draw();}};
+  draw(); on(p=>{if('lang' in p) draw();});
 }

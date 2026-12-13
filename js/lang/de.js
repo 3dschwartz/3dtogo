@@ -1,0 +1,12 @@
+export const de={
+'menu.file':'Datei','menu.edit':'Bearbeiten','menu.view':'Ansicht','menu.add':'Hinzufügen',
+'mode':'Modus','mode.object':'Objektmodus','mode.edit':'Bearbeitungsmodus',
+'sel.vertex':'Punkt','sel.edge':'Kante','sel.face':'Fläche','sel.add':'Auswahl erweitern',
+'tool.select':'Auswählen','tool.move':'Verschieben','tool.rotate':'Drehen','tool.scale':'Skalieren',
+'shade.wire':'Drahtmodell','shade.solid':'Solid-Ansicht','shade.material':'Material-Vorschau','shade.licht':'Mit Lichtquelle',
+'panel.layers':'Ebenen','panel.material':'Material','mat.color':'Farbe','mat.opacity':'Transparenz','mat.gloss':'Glanz',
+'hdr.voice':'Spracheingabe','hdr.ai':'KI','hdr.side':'Seitenleiste','hdr.lang':'Sprache',
+'l.building':'Gebäude','l.ground':'EG','l.first':'1. OG','l.roof':'Dach','l.walls':'Wände','l.ceiling':'Decke',
+'l.furniture':'Möbel','l.cabinet':'Schrank','l.carcass':'Korpus','l.fronts':'Fronten',
+'o.cube':'Würfel','st.object':'Objekt','st.verts':'Punkte','st.edges':'Kanten','st.faces':'Flächen','vis':'Sichtbar','lock':'Sperren'
+};
