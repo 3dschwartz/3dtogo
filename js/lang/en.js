@@ -9,5 +9,6 @@ export const en={
 'l.building':'Building','l.ground':'Ground floor','l.first':'1st floor','l.roof':'Roof','l.walls':'Walls','l.ceiling':'Ceiling',
 'l.furniture':'Furniture','l.cabinet':'Cabinet','l.carcass':'Carcass','l.fronts':'Fronts',
 'o.cube':'Cube','st.object':'Object','st.verts':'Vertices','st.edges':'Edges','st.faces':'Faces','vis':'Visible','lock':'Lock',
-'hdr.undo':'Undo','hdr.redo':'Redo','act.delete':'Delete (Del)'
+'hdr.undo':'Undo','hdr.redo':'Redo','act.delete':'Delete (Del)',
+'del.vert':'Vertices','del.edge':'Edges','del.face':'Faces','del.onlyfaces':'Only Faces','act.face':'Create face (F)'
 };

@@ -110,19 +110,40 @@ export function mountViewport(el){
   }
   on(sync); sync(); rebuildGeo(); sync();
 
-  // Löschen (Bearbeitungsmodus): Punkte/Kanten löschen auch die anliegenden Flächen; verwaiste Punkte entfallen
-  const snap=()=>({v:em.v.map(p=>[...p]),f:em.f.map(f=>[...f])});
-  const restore=s=>{em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f])); clearSel(); changed();};
-  actions.del=()=>{
-    if(state.mode!=='edit'||!S.v.size) return;
-    const sm=state.sel;
-    const kill=new Set(em.f.map((_,i)=>i).filter(i=>sm==='vertex'?em.f[i].some(j=>S.v.has(j)):sm==='edge'?fe(em.f[i]).some(k=>S.e.has(k)):S.f.has(i)));
-    if(!kill.size) return;
-    const before=snap(), keep=em.f.filter((_,i)=>!kill.has(i)), map=new Map(), nv=[];
-    keep.forEach(f=>f.forEach(j=>{if(!map.has(j)){map.set(j,nv.length); nv.push(em.v[j]);}}));
-    em.set(nv,keep.map(f=>f.map(j=>map.get(j))));
-    const after=snap(); clearSel(); changed();
+  // Löschen und Fläche erzeugen (Mesh hat eigene Kantenliste, lose Punkte/Kanten sind möglich)
+  const snap=()=>({v:em.v.map(p=>[...p]),f:em.f.map(f=>[...f]),e:em.edges.map(x=>[...x])});
+  const restore=s=>{em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f]),s.e.map(x=>[...x])); clearSel(); changed();};
+  const record=(fn,keep)=>{
+    const before=snap(); fn(); const after=snap();
+    if(!keep) clearSel(); changed();
     history.push({undo:()=>restore(before),redo:()=>restore(after)});
+  };
+  const doDelete=kind=>{
+    if(state.mode!=='edit') return;
+    const n=kind==='vert'?S.v.size:kind==='edge'?S.e.size:S.f.size;
+    if(n) record(()=>em.delete(kind,S));
+  };
+  actions.del=()=>doDelete(state.sel==='vertex'?'vert':state.sel==='edge'?'edge':'onlyfaces');
+  actions.delMenu=doDelete;
+  actions.makeFace=()=>{
+    if(state.mode!=='edit'||S.v.size<3) return;
+    const idx=[...S.v];
+    if(em.f.some(f=>f.length===idx.length&&f.every(j=>S.v.has(j)))) return;
+    const P=idx.map(i=>new THREE.Vector3(...em.v[i]));
+    const c=P.reduce((a,p)=>a.add(p),new THREE.Vector3()).divideScalar(P.length);
+    const u=P[0].clone().sub(c); let n=new THREE.Vector3();
+    P.forEach(p=>{const x=u.clone().cross(p.clone().sub(c)); if(x.lengthSq()>n.lengthSq()) n=x;});
+    if(n.lengthSq()<1e-12) return;
+    n.normalize();
+    if(n.dot(cam.position.clone().sub(c.clone().add(obj.position)))<0) n.negate();   // Vorderseite zur Kamera
+    const v=u.clone().normalize(),w=n.clone().cross(v);
+    const order=idx.map((i,k)=>{const d=P[k].clone().sub(c); return {i,a:Math.atan2(d.dot(w),d.dot(v))};})
+      .sort((a,b)=>a.a-b.a).map(o=>o.i);
+    record(()=>{
+      em.f.push(order);
+      const have=new Set(em.edges.map(([a,b])=>key(a,b)));
+      order.forEach((a,k)=>{const b=order[(k+1)%order.length]; if(!have.has(key(a,b))){em.e.push([Math.min(a,b),Math.max(a,b)]); have.add(key(a,b));}});
+    },true);
   };
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();
