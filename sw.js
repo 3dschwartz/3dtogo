@@ -1,6 +1,6 @@
-const V='3dtogo-v3';
+const V='3dtogo-v4';
 const FILES=['./','index.html','manifest.webmanifest','css/theme.css','css/layout.css',
-'js/main.js','js/core/state.js','js/core/i18n.js','js/core/editmesh.js','js/core/keys.js','js/lang/de.js','js/lang/en.js',
+'js/main.js','js/core/state.js','js/core/i18n.js','js/core/editmesh.js','js/core/keys.js','js/core/commands.js','js/lang/de.js','js/lang/en.js',
 'js/ui/header.js','js/ui/toolbar.js','js/ui/outliner.js','js/ui/properties.js','js/ui/statusbar.js','js/ui/viewport.js','js/ui/shading.js',
 'lib/three/three.module.js','lib/three/three.core.js','lib/three/addons/controls/OrbitControls.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});

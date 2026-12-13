@@ -2,6 +2,7 @@ import * as THREE from 'three';
 export const key=(a,b)=>a<b?a+'_'+b:b+'_'+a;
 export class EditMesh{
   constructor(v,f){this.v=v;this.f=f;}
+  set(v,f){this.v=v;this.f=f;this._e=null;}
   get edges(){
     if(!this._e){const s=new Set();this.f.forEach(f=>f.forEach((a,i)=>s.add(key(a,f[(i+1)%f.length]))));
       this._e=[...s].map(k=>k.split('_').map(Number));}

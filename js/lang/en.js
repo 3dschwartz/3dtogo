@@ -8,5 +8,6 @@ export const en={
 'hdr.voice':'Voice input','hdr.ai':'AI','hdr.side':'Sidebar','hdr.lang':'Language',
 'l.building':'Building','l.ground':'Ground floor','l.first':'1st floor','l.roof':'Roof','l.walls':'Walls','l.ceiling':'Ceiling',
 'l.furniture':'Furniture','l.cabinet':'Cabinet','l.carcass':'Carcass','l.fronts':'Fronts',
-'o.cube':'Cube','st.object':'Object','st.verts':'Vertices','st.edges':'Edges','st.faces':'Faces','vis':'Visible','lock':'Lock'
+'o.cube':'Cube','st.object':'Object','st.verts':'Vertices','st.edges':'Edges','st.faces':'Faces','vis':'Visible','lock':'Lock',
+'hdr.undo':'Undo','hdr.redo':'Redo','act.delete':'Delete (Del)'
 };

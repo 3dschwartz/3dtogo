@@ -1,0 +1,8 @@
+// Undo/Redo: jeder Befehl ist {undo, redo}. actions wird vom Viewport befüllt (del, undo, redo).
+const U=[],R=[];
+export const history={
+  push(c){U.push(c);R.length=0;},
+  undo(){const c=U.pop();if(c){c.undo();R.push(c);}},
+  redo(){const c=R.pop();if(c){c.redo();U.push(c);}}
+};
+export const actions={};

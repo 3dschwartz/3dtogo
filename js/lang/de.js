@@ -8,5 +8,6 @@ export const de={
 'hdr.voice':'Spracheingabe','hdr.ai':'KI','hdr.side':'Seitenleiste','hdr.lang':'Sprache',
 'l.building':'Gebäude','l.ground':'EG','l.first':'1. OG','l.roof':'Dach','l.walls':'Wände','l.ceiling':'Decke',
 'l.furniture':'Möbel','l.cabinet':'Schrank','l.carcass':'Korpus','l.fronts':'Fronten',
-'o.cube':'Würfel','st.object':'Objekt','st.verts':'Punkte','st.edges':'Kanten','st.faces':'Flächen','vis':'Sichtbar','lock':'Sperren'
+'o.cube':'Würfel','st.object':'Objekt','st.verts':'Punkte','st.edges':'Kanten','st.faces':'Flächen','vis':'Sichtbar','lock':'Sperren',
+'hdr.undo':'Rückgängig','hdr.redo':'Wiederholen','act.delete':'Löschen (Entf)'
 };

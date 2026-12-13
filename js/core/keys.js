@@ -1,6 +1,12 @@
 import {state,set} from './state.js';
+import {actions} from './commands.js';
 addEventListener('keydown',e=>{
   if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-  if(e.key==='Tab'){e.preventDefault();const m=state.mode==='edit'?'object':'edit';set(m==='edit'?{mode:m,selObj:true}:{mode:m});}
+  const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+  if(mod&&k==='z'){e.preventDefault();(e.shiftKey?actions.redo:actions.undo)?.();}
+  else if(mod&&k==='y'){e.preventDefault();actions.redo?.();}
+  else if(e.key==='Tab'){e.preventDefault();const m=state.mode==='edit'?'object':'edit';set(m==='edit'?{mode:m,selObj:true}:{mode:m});}
   else if(state.mode==='edit'&&['1','2','3'].includes(e.key)) set({sel:['vertex','edge','face'][e.key-1]});
+  else if(state.mode==='edit'&&['Delete','Backspace','x'].includes(e.key)) actions.del?.();
+  else if(k==='g') set({tool:'move'});
 });

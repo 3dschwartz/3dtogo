@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {state,set,on} from '../core/state.js';
 import {cube,key} from '../core/editmesh.js';
+import {history,actions} from '../core/commands.js';
 
 const IDLE=[.1,.1,.1],SEL=[1,.65,0];
+const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1)];
 const buf=(p,c)=>{const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   if(c) g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); return g;};
@@ -40,8 +42,7 @@ export function mountViewport(el){
   const obj=new THREE.Mesh(em.geometry(),mat);
   obj.position.y=.5; obj.castShadow=obj.receiveShadow=true; scene.add(obj);
 
-  const ep=em.edges.flatMap(([a,b])=>[...em.v[a],...em.v[b]]);
-  const mk=c=>{const l=new THREE.LineSegments(buf(ep),new THREE.LineBasicMaterial({color:c})); obj.add(l); return l;};
+  const mk=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); obj.add(l); return l;};
   const outline=mk(0xffa500), wire=mk(0xdddddd);
   const coarse=matchMedia('(pointer:coarse)').matches;
   const lines=new THREE.LineSegments(buf([],[]),new THREE.LineBasicMaterial({vertexColors:true}));
@@ -49,8 +50,29 @@ export function mountViewport(el){
   const fsel=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.4,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   const ov=new THREE.Group(); ov.add(lines,pts,fsel); obj.add(ov);
 
+  // Verschieben-Gizmo (Achsenpfeile)
+  const gz=new THREE.Group(); const gr=coarse?.07:.04;
+  [0xe5473a,0x6dbb3a,0x3a7be5].forEach((c,i)=>{
+    const m=new THREE.MeshBasicMaterial({color:c,depthTest:false,transparent:true});
+    const g=new THREE.Group();
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(gr,gr,.8,8),m); sh.position.y=.4;
+    const co=new THREE.Mesh(new THREE.ConeGeometry(gr*3,.25,12),m); co.position.y=.92;
+    sh.userData.axis=co.userData.axis=i; sh.renderOrder=co.renderOrder=999;
+    g.add(sh,co); g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),AX[i]); gz.add(g);
+  });
+  gz.visible=false; scene.add(gz);
+
+  // Mesh neu aufbauen
+  function rebuildGeo(){
+    obj.geometry.dispose(); obj.geometry=em.geometry();
+    const ep=em.edges.flatMap(([a,b])=>[...em.v[a],...em.v[b]]);
+    [outline,wire].forEach(l=>{l.geometry.dispose(); l.geometry=buf(ep);});
+  }
+  const changed=()=>{rebuildGeo(); set({tick:performance.now()});};
+
   // Auswahl: S.v/S.e/S.f; die Mengen der anderen Modi werden daraus abgeleitet
   const S={v:new Set(),e:new Set(),f:new Set()};
+  const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear();};
   const fe=f=>f.map((a,i)=>key(a,f[(i+1)%f.length]));
   function flush(){
     if(state.sel==='vertex'){
@@ -80,14 +102,71 @@ export function mountViewport(el){
     obj.material=(state.shade==='solid'||state.shade==='wire')?solid:mat;
     obj.material.visible=state.shade!=='wire';
     state.counts={v:S.v.size,e:S.e.size,f:S.f.size,tv:em.v.length,te:em.edges.length,tf:em.f.length};
+    gz.visible=state.tool==='move'&&(edit?S.v.size>0:state.selObj);
+    if(gz.visible){
+      if(edit){const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); gz.position.copy(c.divideScalar(S.v.size).add(obj.position));}
+      else gz.position.copy(obj.position);
+    }
   }
-  on(sync); sync();
+  on(sync); sync(); rebuildGeo(); sync();
+
+  // Löschen (Bearbeitungsmodus): Punkte/Kanten löschen auch die anliegenden Flächen; verwaiste Punkte entfallen
+  const snap=()=>({v:em.v.map(p=>[...p]),f:em.f.map(f=>[...f])});
+  const restore=s=>{em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f])); clearSel(); changed();};
+  actions.del=()=>{
+    if(state.mode!=='edit'||!S.v.size) return;
+    const sm=state.sel;
+    const kill=new Set(em.f.map((_,i)=>i).filter(i=>sm==='vertex'?em.f[i].some(j=>S.v.has(j)):sm==='edge'?fe(em.f[i]).some(k=>S.e.has(k)):S.f.has(i)));
+    if(!kill.size) return;
+    const before=snap(), keep=em.f.filter((_,i)=>!kill.has(i)), map=new Map(), nv=[];
+    keep.forEach(f=>f.forEach(j=>{if(!map.has(j)){map.set(j,nv.length); nv.push(em.v[j]);}}));
+    em.set(nv,keep.map(f=>f.map(j=>map.get(j))));
+    const after=snap(); clearSel(); changed();
+    history.push({undo:()=>restore(before),redo:()=>restore(after)});
+  };
+  actions.undo=()=>history.undo();
+  actions.redo=()=>history.redo();
+
+  // Verschieben entlang einer Achse
+  const shift=(idx,a,t)=>{
+    if(idx) idx.forEach(i=>{for(let j=0;j<3;j++) em.v[i][j]+=a.getComponent(j)*t;});
+    else obj.position.addScaledVector(a,t);
+    idx?changed():set({tick:performance.now()});
+  };
+  let drag=null;
+  const endDrag=()=>{
+    if(!drag) return;
+    controls.enabled=true; const d=drag; drag=null;
+    if(Math.abs(d.total)>1e-6){const a=AX[d.axis],t=d.total,idx=d.idx; history.push({undo:()=>shift(idx,a,-t),redo:()=>shift(idx,a,t)});}
+  };
 
   // Klick/Tippen (kein Ziehen, keine Mehrfingergeste)
   const rc=new THREE.Raycaster();
   let down=null;
-  dom.addEventListener('pointerdown',e=>{down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;});
+  dom.addEventListener('pointerdown',e=>{
+    down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
+    if(!down||!gz.visible) return;
+    const r=dom.getBoundingClientRect();
+    rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+    gz.updateMatrixWorld(true);
+    const h=rc.intersectObject(gz,true)[0]; if(!h) return;
+    down=null; controls.enabled=false; dom.setPointerCapture(e.pointerId);
+    const edit=state.mode==='edit', idx=edit?[...S.v]:null;
+    drag={axis:h.object.userData.axis,x:e.clientX,y:e.clientY,idx,orig:edit?idx.map(i=>[...em.v[i]]):obj.position.clone(),total:0,c:gz.position.clone()};
+  });
+  dom.addEventListener('pointermove',e=>{
+    if(!drag) return;
+    const r=dom.getBoundingClientRect(),a=AX[drag.axis];
+    const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*r.width,(1-q.y)/2*r.height];};
+    const s0=P(drag.c),s1=P(drag.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
+    const t=((e.clientX-drag.x)*sx+(e.clientY-drag.y)*sy)/((sx*sx+sy*sy)||1);
+    drag.total=t;
+    if(drag.idx){drag.idx.forEach((i,k)=>{em.v[i]=drag.orig[k].map((x,j)=>x+a.getComponent(j)*t);}); changed();}
+    else{obj.position.copy(drag.orig).addScaledVector(a,t); set({tick:performance.now()});}
+  });
+  dom.addEventListener('pointercancel',endDrag);
   dom.addEventListener('pointerup',e=>{
+    if(drag){endDrag(); return;}
     const d=down; down=null;
     if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) click(e);
   });
@@ -129,5 +208,9 @@ export function mountViewport(el){
   const controls=new OrbitControls(cam,dom); controls.enableDamping=true;
   const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();};
   new ResizeObserver(resize).observe(el); resize();
-  renderer.setAnimationLoop(()=>{controls.update(); renderer.render(scene,cam);});
+  renderer.setAnimationLoop(()=>{
+    controls.update();
+    if(gz.visible) gz.scale.setScalar(cam.position.distanceTo(gz.position)*.15);
+    renderer.render(scene,cam);
+  });
 }
