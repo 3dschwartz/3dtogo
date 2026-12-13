@@ -24,3 +24,7 @@ body{display:grid;grid-template-rows:auto 1fr auto;padding:env(safe-area-inset-t
   body.side-open #side{transform:none}
 }
 @media (prefers-reduced-motion:reduce){#side{transition:none}}
+.shading{position:absolute;top:8px;right:8px;z-index:2;display:flex;gap:1px;padding:2px;background:rgba(40,40,40,.88);border-radius:6px}
+.shading button{width:var(--hit);padding:0;display:grid;place-items:center;background:transparent}
+.shading button:hover{background:var(--bg-hover)}
+.shading button.active{background:var(--bg-active)}
