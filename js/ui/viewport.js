@@ -39,11 +39,16 @@ export function mountViewport(el){
   const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
   const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
   const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});
+  // Flächenausrichtung: blau = Vorderseite, rot = Rückseite (zeigt, wohin die Normalen weisen)
+  const orient=new THREE.ShaderMaterial({
+    vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'void main(){gl_FragColor=gl_FrontFacing?vec4(.15,.35,.95,1.):vec4(.9,.15,.15,1.);}',
+    side:THREE.DoubleSide,...po});
   const obj=new THREE.Mesh(em.geometry(),mat);
   obj.position.y=.5; obj.castShadow=obj.receiveShadow=true; scene.add(obj);
 
   const mk=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); obj.add(l); return l;};
-  const outline=mk(0xffa500), wire=mk(0xdddddd);
+  const outline=mk(0xffa500), wire=mk(0xdddddd), nlines=mk(0x00e5ff);
   const coarse=matchMedia('(pointer:coarse)').matches;
   const lines=new THREE.LineSegments(buf([],[]),new THREE.LineBasicMaterial({vertexColors:true}));
   const pts=new THREE.Points(buf([],[]),new THREE.PointsMaterial({vertexColors:true,size:coarse?11:7,sizeAttenuation:false}));
@@ -62,11 +67,28 @@ export function mountViewport(el){
   });
   gz.visible=false; scene.add(gz);
 
+  // Normalen-Striche: je Fläche vom Mittelpunkt in Normalenrichtung (Newell-Verfahren)
+  const normalLines=()=>{
+    const out=[];
+    em.f.forEach(f=>{
+      const c=[0,0,0],n=[0,0,0];
+      f.forEach((a,i)=>{
+        const p=em.v[a],q=em.v[f[(i+1)%f.length]];
+        for(let k=0;k<3;k++) c[k]+=p[k]/f.length;
+        n[0]+=(p[1]-q[1])*(p[2]+q[2]); n[1]+=(p[2]-q[2])*(p[0]+q[0]); n[2]+=(p[0]-q[0])*(p[1]+q[1]);
+      });
+      const l=Math.hypot(n[0],n[1],n[2])||1;
+      out.push(...c,c[0]+n[0]/l*.25,c[1]+n[1]/l*.25,c[2]+n[2]/l*.25);
+    });
+    return out;
+  };
+  const medianOf=()=>{const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); return c.divideScalar(S.v.size).add(obj.position).toArray();};
   // Mesh neu aufbauen
   function rebuildGeo(){
     obj.geometry.dispose(); obj.geometry=em.geometry();
     const ep=em.edges.flatMap(([a,b])=>[...em.v[a],...em.v[b]]);
     [outline,wire].forEach(l=>{l.geometry.dispose(); l.geometry=buf(ep);});
+    nlines.geometry.dispose(); nlines.geometry=buf(normalLines());
   }
   const changed=()=>{rebuildGeo(); set({tick:performance.now()});};
 
@@ -99,10 +121,12 @@ export function mountViewport(el){
     ov.visible=edit; pts.visible=state.sel==='vertex';
     outline.visible=!edit&&state.selObj; wire.visible=state.shade==='wire';
     studio.visible=!light; lit.visible=light;
-    obj.material=(state.shade==='solid'||state.shade==='wire')?solid:mat;
-    obj.material.visible=state.shade!=='wire';
+    const nm=state.shade==='normal';
+    obj.material=nm?orient:(state.shade==='solid'||state.shade==='wire')?solid:mat;
+    obj.material.visible=state.shade!=='wire'; nlines.visible=nm;
     state.counts={v:S.v.size,e:S.e.size,f:S.f.size,tv:em.v.length,te:em.edges.length,tf:em.f.length};
     gz.visible=state.tool==='move'&&(edit?S.v.size>0:state.selObj);
+    state.median=edit?(S.v.size?medianOf():null):(state.selObj?obj.position.toArray():null);
     if(gz.visible){
       if(edit){const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); gz.position.copy(c.divideScalar(S.v.size).add(obj.position));}
       else gz.position.copy(obj.position);
@@ -144,6 +168,21 @@ export function mountViewport(el){
       const have=new Set(em.edges.map(([a,b])=>key(a,b)));
       order.forEach((a,k)=>{const b=order[(k+1)%order.length]; if(!have.has(key(a,b))){em.e.push([Math.min(a,b),Math.max(a,b)]); have.add(key(a,b));}});
     },true);
+  };
+  actions.makeEdge=()=>{   // verbindet die gewählten Punkte der Reihe nach (Auswahlreihenfolge)
+    if(state.mode!=='edit'||S.v.size<2) return;
+    const idx=[...S.v],have=new Set(em.edges.map(([a,b])=>key(a,b))),add=[];
+    for(let k=0;k<idx.length-1;k++){
+      const a=idx[k],b=idx[k+1],kk=key(a,b);
+      if(!have.has(kk)){have.add(kk); add.push([Math.min(a,b),Math.max(a,b)]);}
+    }
+    if(add.length) record(()=>add.forEach(x=>em.e.push(x)),true);
+  };
+  actions.setMedian=(axis,val)=>{   // Zahleneingabe: Auswahlmittelpunkt auf Weltkoordinate setzen
+    const m=state.median; if(!m||!Number.isFinite(val)) return;
+    const t=val-m[axis]; if(Math.abs(t)<1e-9) return;
+    const a=AX[axis],idx=state.mode==='edit'?[...S.v]:null;
+    shift(idx,a,t); history.push({undo:()=>shift(idx,a,-t),redo:()=>shift(idx,a,t)});
   };
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();

@@ -9,5 +9,6 @@ addEventListener('keydown',e=>{
   else if(state.mode==='edit'&&['1','2','3'].includes(e.key)) set({sel:['vertex','edge','face'][e.key-1]});
   else if(state.mode==='edit'&&['Delete','Backspace','x'].includes(e.key)) actions.del?.();
   else if(state.mode==='edit'&&k==='f') actions.makeFace?.();
+  else if(state.mode==='edit'&&k==='e') actions.makeEdge?.();
   else if(k==='g') set({tool:'move'});
 });

@@ -10,5 +10,6 @@ export const de={
 'l.furniture':'Möbel','l.cabinet':'Schrank','l.carcass':'Korpus','l.fronts':'Fronten',
 'o.cube':'Würfel','st.object':'Objekt','st.verts':'Punkte','st.edges':'Kanten','st.faces':'Flächen','vis':'Sichtbar','lock':'Sperren',
 'hdr.undo':'Rückgängig','hdr.redo':'Wiederholen','act.delete':'Löschen (Entf)',
-'del.vert':'Punkte','del.edge':'Kanten','del.face':'Flächen','del.onlyfaces':'Nur Flächen','act.face':'Fläche erzeugen (F)'
+'del.vert':'Punkte','del.edge':'Kanten','del.face':'Flächen','del.onlyfaces':'Nur Flächen','act.face':'Fläche erzeugen (F)',
+'shade.normal':'Normalen','act.edge':'Kante erzeugen (E)','num.pos':'Position'
 };
