@@ -29,14 +29,14 @@ export function mountViewport(el){
   lit.add(new THREE.AmbientLight(0xffffff,.3));
   const sun=new THREE.DirectionalLight(0xfff2dd,3); sun.position.set(-4,8,3); sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.5,far:30});
-  sun.shadow.mapSize.set(1024,1024); lit.add(sun);
+  sun.shadow.mapSize.set(1024,1024); sun.shadow.normalBias=.02; lit.add(sun);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.ShadowMaterial({opacity:.4}));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; lit.add(floor);
   scene.add(lit);
 
   // Objekt + Edit-Mesh
   const em=cube(1);
-  const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
+  const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:THREE.DoubleSide};
   const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
   const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});
   // Flächenausrichtung: blau = Vorderseite, rot = Rückseite (zeigt, wohin die Normalen weisen)
@@ -56,14 +56,15 @@ export function mountViewport(el){
   const ov=new THREE.Group(); ov.add(lines,pts,fsel); obj.add(ov);
 
   // Verschieben-Gizmo (Achsenpfeile)
-  const gz=new THREE.Group(); const gr=coarse?.07:.04;
+  const gz=new THREE.Group(); const hr=coarse?.12:.06;   // sichtbar sehr dünn, Trefferfläche (unsichtbar) größer
   [0xe5473a,0x6dbb3a,0x3a7be5].forEach((c,i)=>{
     const m=new THREE.MeshBasicMaterial({color:c,depthTest:false,transparent:true});
     const g=new THREE.Group();
-    const sh=new THREE.Mesh(new THREE.CylinderGeometry(gr,gr,.8,8),m); sh.position.y=.4;
-    const co=new THREE.Mesh(new THREE.ConeGeometry(gr*3,.25,12),m); co.position.y=.92;
-    sh.userData.axis=co.userData.axis=i; sh.renderOrder=co.renderOrder=999;
-    g.add(sh,co); g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),AX[i]); gz.add(g);
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,.88,6),m); sh.position.y=.44;
+    const co=new THREE.Mesh(new THREE.ConeGeometry(.035,.14,10),m); co.position.y=.95;
+    const hit=new THREE.Mesh(new THREE.CylinderGeometry(hr,hr,1,6),new THREE.MeshBasicMaterial({visible:false})); hit.position.y=.5;
+    sh.userData.axis=co.userData.axis=hit.userData.axis=i; sh.renderOrder=co.renderOrder=999;
+    g.add(sh,co,hit); g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),AX[i]); gz.add(g);
   });
   gz.visible=false; scene.add(gz);
 
@@ -180,7 +181,10 @@ export function mountViewport(el){
   };
   actions.setMedian=(axis,val)=>{   // Zahleneingabe: Auswahlmittelpunkt auf Weltkoordinate setzen
     const m=state.median; if(!m||!Number.isFinite(val)) return;
-    const t=val-m[axis]; if(Math.abs(t)<1e-9) return;
+    actions.moveBy(axis,val-m[axis]);
+  };
+  actions.moveBy=(axis,t)=>{   // Verschieben um einen Betrag (Meter) entlang einer Weltachse
+    if(!state.median||!Number.isFinite(t)||Math.abs(t)<1e-9) return;
     const a=AX[axis],idx=state.mode==='edit'?[...S.v]:null;
     shift(idx,a,t); history.push({undo:()=>shift(idx,a,-t),redo:()=>shift(idx,a,t)});
   };
