@@ -4,7 +4,7 @@ import {actions} from '../core/commands.js';
 // Untere Leiste: links "Verschieben um" (relativ) und "Position" (absolut) in Metern, rechts Objekt-/Auswahlinfo
 const AXN=['X','Y','Z'];
 export function mountBottomBar(el){
-  const fmt=v=>{const s=v.toFixed(3); return state.lang==='de'?s.replace('.',','):s;};
+  const fmt=v=>{const s=(Math.abs(v)<5e-4?0:v).toFixed(3); return state.lang==='de'?s.replace('.',','):s;};
   const grp=(g,label)=>`<span class="grp"><span class="nl">${label}</span>`+
     AXN.map((a,i)=>`<label>${a}<input type="text" inputmode="decimal" data-g="${g}" data-i="${i}" aria-label="${label} ${a}"${g==='d'?' placeholder="0"':''}></label>`).join('')+`<span class="nu">m</span></span>`;
   const upd=force=>{

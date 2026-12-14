@@ -5,7 +5,9 @@ import {cube,key} from '../core/editmesh.js';
 import {history,actions} from '../core/commands.js';
 
 const IDLE=[.1,.1,.1],SEL=[1,.65,0];
-const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1)];
+// Achsen wie in Blender (Z oben, Y = Tiefe), abgebildet auf Three.js (Y oben): X→X, Y→-Z, Z→Y
+const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,-1),new THREE.Vector3(0,1,0)];
+const toB=a=>a&&[a[0]+0,-a[2]+0,a[1]];
 const buf=(p,c)=>{const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   if(c) g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); return g;};
@@ -127,7 +129,7 @@ export function mountViewport(el){
     obj.material.visible=state.shade!=='wire'; nlines.visible=nm;
     state.counts={v:S.v.size,e:S.e.size,f:S.f.size,tv:em.v.length,te:em.edges.length,tf:em.f.length};
     gz.visible=state.tool==='move'&&(edit?S.v.size>0:state.selObj);
-    state.median=edit?(S.v.size?medianOf():null):(state.selObj?obj.position.toArray():null);
+    state.median=toB(edit?(S.v.size?medianOf():null):(state.selObj?obj.position.toArray():null));   // Blender-Koordinaten
     if(gz.visible){
       if(edit){const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); gz.position.copy(c.divideScalar(S.v.size).add(obj.position));}
       else gz.position.copy(obj.position);
