@@ -13,5 +13,6 @@ export const en={
 'del.vert':'Vertices','del.edge':'Edges','del.face':'Faces','del.onlyfaces':'Only Faces','act.face':'Create face (F)',
 'shade.normal':'Normals','act.edge':'Create edge (E)','num.pos':'Position',
 'num.move':'Move by',
-'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom'
+'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom',
+'view.proj':'Toggle orthographic / perspective','view.lock':'Lock orthographic view'
 };

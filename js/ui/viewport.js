@@ -21,7 +21,9 @@ export function mountViewport(el){
 
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x3d3d3d);
-  const cam=new THREE.PerspectiveCamera(40,1,.1,500); cam.position.set(6,5,7);
+  const persp=new THREE.PerspectiveCamera(40,1,.1,500); persp.position.set(6,5,7);
+  const ortho=new THREE.OrthographicCamera(-1,1,1,-1,.1,1000);
+  let cam=persp, oh=5;   // cam = aktive Kamera; oh = halbe sichtbare Höhe der orthogonalen Kamera bei Zoom 1
   scene.add(new THREE.GridHelper(20,20,0x808080,0x4a4a4a));
 
   const studio=new THREE.Group();
@@ -55,8 +57,14 @@ export function mountViewport(el){
   const coarse=matchMedia('(pointer:coarse)').matches;
   const lines=new THREE.LineSegments(buf([],[]),new THREE.LineBasicMaterial({vertexColors:true}));
   const pts=new THREE.Points(buf([],[]),new THREE.PointsMaterial({vertexColors:true,size:coarse?11:7,sizeAttenuation:false}));
-  const fsel=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.4,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  const fsel=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   const ov=new THREE.Group(); ov.add(lines,pts,fsel); obj.add(ov);
+  // Geisterdarstellung: verdeckte Teile der Bearbeitungsansicht blass sichtbar (Durchsicht)
+  const ghost={vertexColors:true,transparent:true,opacity:.35,depthFunc:THREE.GreaterDepth,depthWrite:false};
+  const glines=new THREE.LineSegments(lines.geometry,new THREE.LineBasicMaterial(ghost));
+  const gpts=new THREE.Points(pts.geometry,new THREE.PointsMaterial({...ghost,size:coarse?11:7,sizeAttenuation:false}));
+  const gfsel=new THREE.Mesh(fsel.geometry,new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.2,depthFunc:THREE.GreaterDepth,depthWrite:false,side:THREE.DoubleSide}));
+  ov.add(glines,gpts,gfsel);
 
   // Verschieben-Gizmo (Achsenpfeile)
   const gz=new THREE.Group(); const hr=coarse?.12:.06;   // sichtbar sehr dünn, Trefferfläche (unsichtbar) größer
@@ -118,11 +126,12 @@ export function mountViewport(el){
     V.forEach((_,i)=>pc.push(...(S.v.has(i)?SEL:IDLE)));
     S.f.forEach(i=>{const f=em.f[i]; for(let k=1;k<f.length-1;k++) fp.push(...V[f[0]],...V[f[k]],...V[f[k+1]]);});
     [[lines,lp,lc],[pts,V.flat(),pc],[fsel,fp]].forEach(([o,p,c])=>{o.geometry.dispose(); o.geometry=buf(p,c);});
+    glines.geometry=lines.geometry; gpts.geometry=pts.geometry; gfsel.geometry=fsel.geometry;
   }
   function sync(){
     const edit=state.mode==='edit', light=state.shade==='licht';
     flush(); refresh();
-    ov.visible=edit; pts.visible=state.sel==='vertex';
+    ov.visible=edit; pts.visible=gpts.visible=state.sel==='vertex';
     outline.visible=!edit&&state.selObj; wire.visible=state.shade==='wire';
     studio.visible=!light; lit.visible=light;
     const nm=state.shade==='normal';
@@ -163,7 +172,7 @@ export function mountViewport(el){
     P.forEach(p=>{const x=u.clone().cross(p.clone().sub(c)); if(x.lengthSq()>n.lengthSq()) n=x;});
     if(n.lengthSq()<1e-12) return;
     n.normalize();
-    if(n.dot(cam.position.clone().sub(c.clone().add(obj.position)))<0) n.negate();   // Vorderseite zur Kamera
+    if(n.dot(cam.getWorldDirection(new THREE.Vector3()))>0) n.negate();   // Vorderseite zur Kamera
     const v=u.clone().normalize(),w=n.clone().cross(v);
     const order=idx.map((i,k)=>{const d=P[k].clone().sub(c); return {i,a:Math.atan2(d.dot(w),d.dot(v))};})
       .sort((a,b)=>a.a-b.a).map(o=>o.i);
@@ -248,8 +257,6 @@ export function mountViewport(el){
     const P=v=>{const w=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld),q=w.clone().project(cam);
       return {w,ok:q.z<1,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};};
     const inside=p=>p.ok&&p.x>=x0&&p.x<=x1&&p.y>=y0&&p.y<=y1;
-    const vis=w=>{const d=w.clone().sub(cam.position),L=d.length(); rc.set(cam.position,d.normalize());
-      const h=rc.intersectObject(obj,false)[0]; return !h||h.distance>L-1e-3;};
     const hitSeg=(A,B)=>{   // Strecke schneidet oder liegt im Rahmen (Liang-Barsky)
       if(!A.ok||!B.ok) return false; if(inside(A)||inside(B)) return true;
       let t0=0,t1=1; const dx=B.x-A.x,dy=B.y-A.y;
@@ -261,12 +268,12 @@ export function mountViewport(el){
     };
     const sm=state.sel,cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f,Pv=em.v.map(P);
     if(!b.add) cur.clear();
-    if(sm==='vertex') Pv.forEach((p,i)=>{if(inside(p)&&vis(p.w)) cur.add(i);});
-    else if(sm==='edge') em.edges.forEach(([a,c])=>{if(hitSeg(Pv[a],Pv[c])&&vis(Pv[a].w.clone().lerp(Pv[c].w,.5))) cur.add(key(a,c));});
+    if(sm==='vertex') Pv.forEach((p,i)=>{if(inside(p)) cur.add(i);});
+    else if(sm==='edge') em.edges.forEach(([a,c])=>{if(hitSeg(Pv[a],Pv[c])) cur.add(key(a,c));});
     else em.f.forEach((f,i)=>{
       const w=f.reduce((s,j)=>s.add(Pv[j].w),new THREE.Vector3()).divideScalar(f.length),q=w.clone().project(cam);
       const p={ok:q.z<1,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};
-      if(inside(p)&&vis(w)) cur.add(i);
+      if(inside(p)) cur.add(i);
     });
     set({tick:performance.now()});
   }
@@ -312,20 +319,17 @@ export function mountViewport(el){
     const th=coarse?26:12, sm=state.sel; let hit=null;
     const P=v=>{const w=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld),q=w.clone().project(cam);
       return {w,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};};
-    const vis=p=>{const d=p.clone().sub(cam.position),L=d.length();
-      rc.set(cam.position,d.normalize()); const h=rc.intersectObject(obj,false)[0]; return !h||h.distance>L-1e-3;};
     if(sm==='face'){const h=rc.intersectObject(obj,false)[0]; if(h) hit=em.triFace[h.faceIndex];}
-    else if(sm==='vertex'){
-      let b=th;
-      em.v.forEach((v,i)=>{const p=P(v),d=Math.hypot(p.x-x,p.y-y); if(d<b&&vis(p.w)){b=d;hit=i;}});
-    }else{
-      let b=th;
-      em.edges.forEach(([a,c])=>{
-        const A=P(em.v[a]),B=P(em.v[c]),dx=B.x-A.x,dy=B.y-A.y,l2=dx*dx+dy*dy||1;
+    else{
+      const cand=[];   // Durchsicht: auch verdeckte Elemente sind wählbar; bei gleichem Abstand gewinnt das nähere
+      if(sm==='vertex') em.v.forEach((v,i)=>{const p=P(v); cand.push({h:i,d:Math.hypot(p.x-x,p.y-y),z:p.w.distanceTo(cam.position)});});
+      else em.edges.forEach(([a,b2])=>{
+        const A=P(em.v[a]),B=P(em.v[b2]),dx=B.x-A.x,dy=B.y-A.y,l2=dx*dx+dy*dy||1;
         const u=Math.max(0,Math.min(1,((x-A.x)*dx+(y-A.y)*dy)/l2));
-        const d=Math.hypot(A.x+u*dx-x,A.y+u*dy-y);
-        if(d<b&&vis(A.w.clone().lerp(B.w,.5))){b=d;hit=key(a,c);}
+        cand.push({h:key(a,b2),d:Math.hypot(A.x+u*dx-x,A.y+u*dy-y),z:A.w.clone().lerp(B.w,.5).distanceTo(cam.position)});
       });
+      const md=Math.min(...cand.map(o=>o.d));
+      if(md<th) hit=cand.filter(o=>o.d<=md+2).sort((p,q)=>p.z-q.z)[0].h;
     }
     const cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f;
     if(hit===null){ if(!add) cur.clear(); }
@@ -335,12 +339,54 @@ export function mountViewport(el){
   }
 
   const controls=new OrbitControls(cam,dom); controls.enableDamping=true;
-  const vc=mountViewCube(el,cam,controls);
-  const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();};
+  // Orthogonale Ansicht: Würfel/Schalter erzeugen sie; gesperrt = keine Drehung (Ziehen verschiebt), Zoomen/Verschieben bleiben orthogonal.
+  // Ungesperrt führt Drehen zurück in die Perspektive (Kameraansicht).
+  let animating=false,animId=0; const lastQ=new THREE.Quaternion();
+  function setOrthoFrustum(){
+    const a=el.clientWidth/Math.max(1,el.clientHeight);
+    ortho.left=-oh*a; ortho.right=oh*a; ortho.top=oh; ortho.bottom=-oh; ortho.updateProjectionMatrix();
+  }
+  function setOrtho(on){
+    if(on===state.ortho) return;
+    const tg=controls.target,th=Math.tan(THREE.MathUtils.degToRad(persp.fov/2));
+    if(on){
+      oh=persp.position.distanceTo(tg)*th;
+      ortho.position.copy(persp.position); ortho.quaternion.copy(persp.quaternion); ortho.zoom=1; setOrthoFrustum(); cam=ortho;
+    }else{
+      const dir=ortho.position.clone().sub(tg).normalize();
+      persp.position.copy(tg).addScaledVector(dir,oh/ortho.zoom/th); persp.quaternion.copy(ortho.quaternion); cam=persp;
+    }
+    controls.object=cam; controls.update(); lastQ.copy(cam.quaternion);
+    set(on?{ortho:true}:{ortho:false,viewLock:false});
+  }
+  function viewTo(dir){
+    setOrtho(true);
+    const tg=controls.target,dist=cam.position.distanceTo(tg),from=cam.position.clone().sub(tg).normalize();
+    const q=new THREE.Quaternion().setFromUnitVectors(from,new THREE.Vector3(...dir));
+    const t0=performance.now(); animating=true; cancelAnimationFrame(animId);
+    const step=now=>{
+      const k=Math.min(1,(now-t0)/250),e=k*k*(3-2*k);
+      cam.position.copy(tg).addScaledVector(from.clone().applyQuaternion(new THREE.Quaternion().slerp(q,e)),dist);
+      controls.update();
+      if(k<1) animId=requestAnimationFrame(step); else {animating=false; lastQ.copy(cam.quaternion);}
+    };
+    animId=requestAnimationFrame(step);
+  }
+  const vc=mountViewCube(el,()=>cam,{view:viewTo,toggleProj:()=>setOrtho(!state.ortho)});
+  const applyView=()=>{
+    const lk=state.ortho&&state.viewLock;
+    controls.enableRotate=!lk;
+    controls.mouseButtons.LEFT=lk?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
+    controls.touches.ONE=lk?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
+  };
+  on(applyView); applyView();
+  const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); persp.aspect=w/h; persp.updateProjectionMatrix(); setOrthoFrustum();};
   new ResizeObserver(resize).observe(el); resize();
   renderer.setAnimationLoop(()=>{
     controls.update();
-    if(gz.visible) gz.scale.setScalar(cam.position.distanceTo(gz.position)*.15);
+    if(state.ortho&&!state.viewLock&&!animating&&cam.quaternion.angleTo(lastQ)>1e-4) setOrtho(false);   // Drehen → Kameraansicht
+    lastQ.copy(cam.quaternion);
+    if(gz.visible) gz.scale.setScalar(cam.isOrthographicCamera?oh/cam.zoom*.41:cam.position.distanceTo(gz.position)*.15);
     renderer.render(scene,cam);
     vc.update();
   });

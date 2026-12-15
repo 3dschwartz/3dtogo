@@ -1,4 +1,4 @@
-const V='3dtogo-v9';
+const V='3dtogo-v10';
 const FILES=['./','index.html','manifest.webmanifest','css/theme.css','css/layout.css',
 'js/main.js','js/core/state.js','js/core/i18n.js','js/core/editmesh.js','js/core/keys.js','js/core/nozoom.js','js/core/commands.js','js/lang/de.js','js/lang/en.js',
 'js/ui/header.js','js/ui/toolbar.js','js/ui/outliner.js','js/ui/properties.js','js/ui/bottombar.js','js/ui/viewport.js','js/ui/shading.js','js/ui/viewcube.js',
