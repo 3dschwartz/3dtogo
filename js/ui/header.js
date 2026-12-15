@@ -11,9 +11,8 @@ export function mountHeader(el){
       ['file','edit','view','add'].map(k=>`<button class="flat">${t('menu.'+k)}</button>`).join('')+
       `<select id="mode" aria-label="${t('mode')}"><option value="object"${e?'':' selected'}>${t('mode.object')}</option><option value="edit"${e?' selected':''}>${t('mode.edit')}</option></select>`+
       (e?Object.keys(G).map((k,i)=>`<button data-s="${k}" class="${state.sel===k?'active':''}" title="${t('sel.'+k)} (${i+1})">${G[k]}</button>`).join('')+
-         `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button>`:'')+
-      `<button class="flat" data-a="undo" title="${t('hdr.undo')}">↶</button><button class="flat" data-a="redo" title="${t('hdr.redo')}">↷</button>`+
-      (e?`<button class="flat" data-a="face" title="${t('act.face')}">▱</button><button class="flat" data-a="edge" title="${t('act.edge')}">⟋</button>
+         `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button><button data-a="box" class="${state.box?'active':''}" title="${t('sel.box')} (B)">⬚</button>`:'')+
+      (e?`
         <span class="relwrap"><button class="flat" data-a="del" title="${t('act.delete')}">🗑</button>${state.menu?'<div class="delmenu" role="menu">'+DEL.map(k=>`<button class="flat" data-d="${k}">${t('del.'+k)}</button>`).join('')+'</div>':''}</span>`:'')+
       `<span class="spacer"></span>`+shadingHtml()+
       `<button class="flat" title="${t('hdr.voice')}">🎤</button><button class="flat" title="${t('hdr.ai')}">KI</button>
@@ -28,6 +27,7 @@ export function mountHeader(el){
     else if(d.m) set({shade:d.m});
     else if(d.s) set({sel:d.s});
     else if(d.a==='add') set({add:!state.add});
+    else if(d.a==='box') set({box:!state.box});
     else if(d.a==='lang') set({lang:state.lang==='de'?'en':'de'});
     else if(d.a==='undo') actions.undo?.();
     else if(d.a==='redo') actions.redo?.();

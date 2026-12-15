@@ -12,5 +12,6 @@ export const de={
 'hdr.undo':'Rückgängig','hdr.redo':'Wiederholen','act.delete':'Löschen (Entf)',
 'del.vert':'Punkte','del.edge':'Kanten','del.face':'Flächen','del.onlyfaces':'Nur Flächen','act.face':'Fläche erzeugen (F)',
 'shade.normal':'Normalen','act.edge':'Kante erzeugen (E)','num.pos':'Position',
-'num.move':'Verschieben um'
+'num.move':'Verschieben um',
+'sel.box':'Rahmenauswahl','act.dup':'Duplizieren (Umschalt+D)','view.front':'Vorne','view.back':'Hinten','view.right':'Rechts','view.left':'Links','view.top':'Oben','view.bottom':'Unten'
 };

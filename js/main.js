@@ -1,3 +1,4 @@
+import './core/nozoom.js';
 import './core/keys.js';
 import {mountViewport} from './ui/viewport.js';
 import {mountHeader} from './ui/header.js';

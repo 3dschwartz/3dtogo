@@ -3,6 +3,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {state,set,on} from '../core/state.js';
 import {cube,key} from '../core/editmesh.js';
 import {history,actions} from '../core/commands.js';
+import {mountViewCube} from './viewcube.js';
 
 const IDLE=[.1,.1,.1],SEL=[1,.65,0];
 // Achsen wie in Blender (Z oben, Y = Tiefe), abgebildet auf Three.js (Y oben): X→X, Y→-Z, Z→Y
@@ -190,6 +191,18 @@ export function mountViewport(el){
     const a=AX[axis],idx=state.mode==='edit'?[...S.v]:null;
     shift(idx,a,t); history.push({undo:()=>shift(idx,a,-t),redo:()=>shift(idx,a,t)});
   };
+  actions.duplicate=()=>{   // Umschalt+D: Auswahl kopieren (Punkte, Kanten dazwischen, vollständig gewählte Flächen); Kopie wird gewählt
+    if(state.mode!=='edit'||!S.v.size) return;
+    const map=new Map(),oldE=em.edges.map(x=>[...x]),oldF=em.f.map(f=>[...f]);
+    record(()=>{
+      [...S.v].forEach(i=>{map.set(i,em.v.length); em.v.push([...em.v[i]]);});
+      const ne=[],nf=[];
+      oldE.forEach(([a,b])=>{if(map.has(a)&&map.has(b)){const x=map.get(a),y=map.get(b); em.e.push([Math.min(x,y),Math.max(x,y)]); ne.push(key(x,y));}});
+      oldF.forEach(f=>{if(f.every(j=>map.has(j))){nf.push(em.f.length); em.f.push(f.map(j=>map.get(j)));}});
+      S.v=new Set(map.values()); S.e=new Set(ne); S.f=new Set(nf);
+    },true);
+    set({tool:'move'});
+  };
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();
 
@@ -209,19 +222,68 @@ export function mountViewport(el){
   // Klick/Tippen (kein Ziehen, keine Mehrfingergeste)
   const rc=new THREE.Raycaster();
   let down=null;
+
+  // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen; gewählt wird, was im Rahmen liegt und sichtbar ist
+  const boxEl=document.createElement('div'); boxEl.className='boxsel'; boxEl.hidden=true; el.appendChild(boxEl);
+  let bx=null;
+  function startBox(e){
+    controls.enabled=false; dom.setPointerCapture(e.pointerId);
+    const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    bx={x0:x,y0:y,x1:x,y1:y,add:e.shiftKey||e.ctrlKey||e.metaKey||state.add};
+  }
+  function moveBox(e){
+    const r=dom.getBoundingClientRect(); bx.x1=e.clientX-r.left; bx.y1=e.clientY-r.top;
+    if(Math.hypot(bx.x1-bx.x0,bx.y1-bx.y0)<6) return;
+    boxEl.hidden=false;
+    Object.assign(boxEl.style,{left:Math.min(bx.x0,bx.x1)+'px',top:Math.min(bx.y0,bx.y1)+'px',width:Math.abs(bx.x1-bx.x0)+'px',height:Math.abs(bx.y1-bx.y0)+'px'});
+  }
+  function endBox(){
+    controls.enabled=true; const b=bx; bx=null; boxEl.hidden=true;
+    if(!b||Math.hypot(b.x1-b.x0,b.y1-b.y0)<6) return false;
+    applyBox(b); return true;
+  }
+  function applyBox(b){
+    const r=dom.getBoundingClientRect(),x0=Math.min(b.x0,b.x1),x1=Math.max(b.x0,b.x1),y0=Math.min(b.y0,b.y1),y1=Math.max(b.y0,b.y1);
+    obj.updateMatrixWorld();
+    const P=v=>{const w=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld),q=w.clone().project(cam);
+      return {w,ok:q.z<1,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};};
+    const inside=p=>p.ok&&p.x>=x0&&p.x<=x1&&p.y>=y0&&p.y<=y1;
+    const vis=w=>{const d=w.clone().sub(cam.position),L=d.length(); rc.set(cam.position,d.normalize());
+      const h=rc.intersectObject(obj,false)[0]; return !h||h.distance>L-1e-3;};
+    const hitSeg=(A,B)=>{   // Strecke schneidet oder liegt im Rahmen (Liang-Barsky)
+      if(!A.ok||!B.ok) return false; if(inside(A)||inside(B)) return true;
+      let t0=0,t1=1; const dx=B.x-A.x,dy=B.y-A.y;
+      for(const [p,q] of [[-dx,A.x-x0],[dx,x1-A.x],[-dy,A.y-y0],[dy,y1-A.y]]){
+        if(p===0){if(q<0) return false;}
+        else{const k=q/p; if(p<0){if(k>t1) return false; if(k>t0) t0=k;} else {if(k<t0) return false; if(k<t1) t1=k;}}
+      }
+      return true;
+    };
+    const sm=state.sel,cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f,Pv=em.v.map(P);
+    if(!b.add) cur.clear();
+    if(sm==='vertex') Pv.forEach((p,i)=>{if(inside(p)&&vis(p.w)) cur.add(i);});
+    else if(sm==='edge') em.edges.forEach(([a,c])=>{if(hitSeg(Pv[a],Pv[c])&&vis(Pv[a].w.clone().lerp(Pv[c].w,.5))) cur.add(key(a,c));});
+    else em.f.forEach((f,i)=>{
+      const w=f.reduce((s,j)=>s.add(Pv[j].w),new THREE.Vector3()).divideScalar(f.length),q=w.clone().project(cam);
+      const p={ok:q.z<1,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};
+      if(inside(p)&&vis(w)) cur.add(i);
+    });
+    set({tick:performance.now()});
+  }
   dom.addEventListener('pointerdown',e=>{
     down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
-    if(!down||!gz.visible) return;
+    if(!down) return;
+    if(!gz.visible){ if(state.box&&state.mode==='edit') startBox(e); return; }
     const r=dom.getBoundingClientRect();
     rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
     gz.updateMatrixWorld(true);
-    const h=rc.intersectObject(gz,true)[0]; if(!h) return;
+    const h=rc.intersectObject(gz,true)[0]; if(!h){ if(state.box&&state.mode==='edit') startBox(e); return; }
     down=null; controls.enabled=false; dom.setPointerCapture(e.pointerId);
     const edit=state.mode==='edit', idx=edit?[...S.v]:null;
     drag={axis:h.object.userData.axis,x:e.clientX,y:e.clientY,idx,orig:edit?idx.map(i=>[...em.v[i]]):obj.position.clone(),total:0,c:gz.position.clone()};
   });
   dom.addEventListener('pointermove',e=>{
-    if(!drag) return;
+    if(!drag){ if(bx) moveBox(e); return; }
     const r=dom.getBoundingClientRect(),a=AX[drag.axis];
     const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*r.width,(1-q.y)/2*r.height];};
     const s0=P(drag.c),s1=P(drag.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
@@ -230,9 +292,10 @@ export function mountViewport(el){
     if(drag.idx){drag.idx.forEach((i,k)=>{em.v[i]=drag.orig[k].map((x,j)=>x+a.getComponent(j)*t);}); changed();}
     else{obj.position.copy(drag.orig).addScaledVector(a,t); set({tick:performance.now()});}
   });
-  dom.addEventListener('pointercancel',endDrag);
+  dom.addEventListener('pointercancel',()=>{endDrag(); if(bx){bx=null; boxEl.hidden=true; controls.enabled=true;}});
   dom.addEventListener('pointerup',e=>{
     if(drag){endDrag(); return;}
+    if(bx&&endBox()){down=null; return;}
     const d=down; down=null;
     if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) click(e);
   });
@@ -272,11 +335,13 @@ export function mountViewport(el){
   }
 
   const controls=new OrbitControls(cam,dom); controls.enableDamping=true;
+  const vc=mountViewCube(el,cam,controls);
   const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();};
   new ResizeObserver(resize).observe(el); resize();
   renderer.setAnimationLoop(()=>{
     controls.update();
     if(gz.visible) gz.scale.setScalar(cam.position.distanceTo(gz.position)*.15);
     renderer.render(scene,cam);
+    vc.update();
   });
 }
