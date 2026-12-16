@@ -14,5 +14,6 @@ export const en={
 'shade.normal':'Normals','act.edge':'Create edge (E)','num.pos':'Position',
 'num.move':'Move by',
 'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom',
-'view.proj':'Toggle orthographic / perspective','view.lock':'Lock orthographic view'
+'view.proj':'Toggle orthographic / perspective','view.lock':'Lock orthographic view',
+'act.desel':'Deselect all (Alt+A)','act.extrude':'Extrude','act.subdiv':'Subdivide','file.img':'Load image (JPG) …','file.imgrm':'Remove image','panel.image':'Image','img.width':'Width','img.opacity':'Opacity'
 };

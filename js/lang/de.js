@@ -14,5 +14,6 @@ export const de={
 'shade.normal':'Normalen','act.edge':'Kante erzeugen (E)','num.pos':'Position',
 'num.move':'Verschieben um',
 'sel.box':'Rahmenauswahl','act.dup':'Duplizieren (Umschalt+D)','view.front':'Vorne','view.back':'Hinten','view.right':'Rechts','view.left':'Links','view.top':'Oben','view.bottom':'Unten',
-'view.proj':'Orthogonal / Perspektive umschalten','view.lock':'Orthogonale Ansicht sperren'
+'view.proj':'Orthogonal / Perspektive umschalten','view.lock':'Orthogonale Ansicht sperren',
+'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft'
 };

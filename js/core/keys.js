@@ -5,6 +5,7 @@ addEventListener('keydown',e=>{
   const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
   if(mod&&k==='z'){e.preventDefault();(e.shiftKey?actions.redo:actions.undo)?.();}
   else if(mod&&k==='y'){e.preventDefault();actions.redo?.();}
+  else if(state.mode==='edit'&&e.altKey&&e.code==='KeyA'){e.preventDefault();actions.deselect?.();}
   else if(state.mode==='edit'&&e.shiftKey&&k==='d'){e.preventDefault();actions.duplicate?.();}
   else if(state.mode==='edit'&&k==='b') set({box:!state.box});
   else if(e.key==='Tab'){e.preventDefault();const m=state.mode==='edit'?'object':'edit';set(m==='edit'?{mode:m,selObj:true}:{mode:m});}

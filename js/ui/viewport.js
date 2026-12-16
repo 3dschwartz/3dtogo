@@ -4,6 +4,7 @@ import {state,set,on} from '../core/state.js';
 import {cube,key} from '../core/editmesh.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
+import {extrude,subdivide} from '../core/meshops.js';
 
 const IDLE=[.1,.1,.1],SEL=[1,.65,0];
 // Achsen wie in Blender (Z oben, Y = Tiefe), abgebildet auf Three.js (Y oben): X→X, Y→-Z, Z→Y
@@ -150,10 +151,28 @@ export function mountViewport(el){
   // Löschen und Fläche erzeugen (Mesh hat eigene Kantenliste, lose Punkte/Kanten sind möglich)
   const snap=()=>({v:em.v.map(p=>[...p]),f:em.f.map(f=>[...f]),e:em.edges.map(x=>[...x])});
   const restore=s=>{em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f]),s.e.map(x=>[...x])); clearSel(); changed();};
+  // Auswahl als Schnappschuss: jeder Auswahlschritt ist ein eigener Undo-Schritt
+  const selSnap=()=>({v:[...S.v],e:[...S.e],f:[...S.f],o:state.selObj});
+  const applySel=s=>{S.v=new Set(s.v); S.e=new Set(s.e); S.f=new Set(s.f); set({selObj:s.o,tick:performance.now()});};
+  const selStep=fn=>{
+    const b=selSnap(); fn(); const a=selSnap();
+    if(JSON.stringify(b)===JSON.stringify(a)) return;
+    history.push({undo:()=>applySel(b),redo:()=>applySel(a)});
+  };
   const record=(fn,keep)=>{
-    const before=snap(); fn(); const after=snap();
-    if(!keep) clearSel(); changed();
-    history.push({undo:()=>restore(before),redo:()=>restore(after)});
+    const sb=selSnap(),before=snap(); fn(); const after=snap();
+    if(!keep) clearSel();
+    const sa=selSnap(); changed();
+    history.push({undo:()=>{restore(before);applySel(sb);},redo:()=>{restore(after);applySel(sa);}});
+  };
+  const recordOp=op=>{   // Netzoperation (Extrudieren, Unterteilen): liefert die neue Auswahl oder null
+    if(state.mode!=='edit') return false;
+    const sb=selSnap(),before=snap(),r=op(em,S);
+    if(!r) return false;
+    S.v=r.v; S.e=r.e; S.f=r.f;
+    const after=snap(),sa=selSnap(); changed();
+    history.push({undo:()=>{restore(before);applySel(sb);},redo:()=>{restore(after);applySel(sa);}});
+    return true;
   };
   const doDelete=kind=>{
     if(state.mode!=='edit') return;
@@ -212,6 +231,41 @@ export function mountViewport(el){
     },true);
     set({tool:'move'});
   };
+  actions.extrude=()=>{if(recordOp(extrude)) set({tool:'move'});};
+  actions.subdivide=()=>{recordOp(subdivide);};
+  actions.deselect=()=>selStep(()=>{
+    if(state.mode==='edit') clearSel(); else set({selObj:false});
+    set({tick:performance.now()});
+  });
+
+  // Referenzbild (Datei → Bild laden): liegt auf der Bodenebene (Blender XY), z. B. als Vorlage für Grundrisse
+  let bg=null;
+  const bgUpdate=()=>{
+    const im=state.image; if(!bg||!im) return;
+    bg.scale.set(im.width,im.width*im.aspect,1); bg.material.opacity=im.opacity;
+  };
+  const bgClear=()=>{if(bg){scene.remove(bg); bg.material.map.dispose(); bg.material.dispose(); bg.geometry.dispose(); bg=null;}};
+  actions.loadImage=file=>{
+    if(!file) return;
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const tex=new THREE.Texture(img); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8; tex.needsUpdate=true;
+      bgClear();
+      bg=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}));
+      bg.rotation.x=-Math.PI/2; bg.position.y=-.002; bg.renderOrder=-1; scene.add(bg);
+      set({image:{name:file.name,aspect:img.height/img.width,width:10,opacity:.7}}); bgUpdate();
+      URL.revokeObjectURL(url);
+    };
+    img.onerror=()=>URL.revokeObjectURL(url);
+    img.src=url;
+  };
+  actions.removeImage=()=>{bgClear(); set({image:null});};
+  actions.imageSet=p=>{
+    const im=state.image; if(!im) return;
+    if(Number.isFinite(p.width)&&p.width>0) im.width=p.width;
+    if(Number.isFinite(p.opacity)) im.opacity=p.opacity;
+    bgUpdate();
+  };
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();
 
@@ -249,7 +303,7 @@ export function mountViewport(el){
   function endBox(){
     controls.enabled=true; const b=bx; bx=null; boxEl.hidden=true;
     if(!b||Math.hypot(b.x1-b.x0,b.y1-b.y0)<6) return false;
-    applyBox(b); return true;
+    selStep(()=>applyBox(b)); return true;
   }
   function applyBox(b){
     const r=dom.getBoundingClientRect(),x0=Math.min(b.x0,b.x1),x1=Math.max(b.x0,b.x1),y0=Math.min(b.y0,b.y1),y1=Math.max(b.y0,b.y1);
@@ -304,7 +358,7 @@ export function mountViewport(el){
     if(drag){endDrag(); return;}
     if(bx&&endBox()){down=null; return;}
     const d=down; down=null;
-    if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) click(e);
+    if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) selStep(()=>click(e));
   });
   function click(e){
     const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
