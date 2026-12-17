@@ -25,7 +25,7 @@ export function mountViewport(el){
   const persp=new THREE.PerspectiveCamera(40,1,.1,500); persp.position.set(6,5,7);
   const ortho=new THREE.OrthographicCamera(-1,1,1,-1,.1,1000);
   let cam=persp, oh=5;   // cam = aktive Kamera; oh = halbe sichtbare Höhe der orthogonalen Kamera bei Zoom 1
-  scene.add(new THREE.GridHelper(20,20,0x808080,0x4a4a4a));
+  const grid=new THREE.GridHelper(20,20,0x808080,0x4a4a4a); scene.add(grid);
 
   const studio=new THREE.Group();
   studio.add(new THREE.HemisphereLight(0xffffff,0x444444,1.6));
@@ -46,10 +46,9 @@ export function mountViewport(el){
   const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
   const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});
   // Flächenausrichtung: blau = Vorderseite, rot = Rückseite (zeigt, wohin die Normalen weisen)
-  const orient=new THREE.ShaderMaterial({
-    vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:'void main(){gl_FragColor=gl_FrontFacing?vec4(.15,.35,.95,1.):vec4(.9,.15,.15,1.);}',
-    side:THREE.DoubleSide,...po});
+  const orient=new THREE.MeshStandardMaterial({roughness:.7,...po});
+  orient.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n    diffuseColor.rgb=gl_FrontFacing?vec3(.02,.1,.9):vec3(.8,.02,.02);');};
+  orient.customProgramCacheKey=()=>'orient';
   const obj=new THREE.Mesh(em.geometry(),mat);
   obj.position.y=.5; obj.castShadow=obj.receiveShadow=true; scene.add(obj);
 
@@ -130,8 +129,9 @@ export function mountViewport(el){
     glines.geometry=lines.geometry; gpts.geometry=pts.geometry; gfsel.geometry=fsel.geometry;
   }
   function sync(){
-    const edit=state.mode==='edit', light=state.shade==='licht';
+    const edit=state.mode==='edit', light=state.shade==='licht'||state.shade==='normal';
     flush(); refresh();
+    grid.visible=state.grid;
     ov.visible=edit; pts.visible=gpts.visible=state.sel==='vertex';
     outline.visible=!edit&&state.selObj; wire.visible=state.shade==='wire';
     studio.visible=!light; lit.visible=light;
@@ -289,6 +289,39 @@ export function mountViewport(el){
   // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen; gewählt wird, was im Rahmen liegt und sichtbar ist
   const boxEl=document.createElement('div'); boxEl.className='boxsel'; boxEl.hidden=true; el.appendChild(boxEl);
   let bx=null;
+
+  // Gleiten (Blender GG): gewählte Punkte wandern entlang einer anliegenden Kante; die Kante folgt der Ziehrichtung
+  let sl=null;
+  function startSlide(e){
+    controls.enabled=false; dom.setPointerCapture(e.pointerId);
+    const idx=[...S.v];
+    sl={x:e.clientX,y:e.clientY,idx,all:em.v.map(p=>[...p]),moved:false,
+        nb:idx.map(i=>em.edges.flatMap(([a,b])=>a===i?[b]:b===i?[a]:[]))};
+  }
+  function moveSlide(e){
+    const dx=e.clientX-sl.x,dy=e.clientY-sl.y;
+    if(!sl.moved&&Math.hypot(dx,dy)<6) return;
+    sl.moved=true;
+    const r=dom.getBoundingClientRect(); obj.updateMatrixWorld();
+    const P=v=>{const q=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld).project(cam); return [(q.x+1)/2*r.width,(1-q.y)/2*r.height];};
+    sl.idx.forEach((i,k)=>{
+      const o=sl.all[i],p0=P(o); let best=null,bc=0;
+      sl.nb[k].forEach(n=>{
+        const p1=P(sl.all[n]),ex=p1[0]-p0[0],ey=p1[1]-p0[1],L=Math.hypot(ex,ey)||1;
+        const c=(dx*ex+dy*ey)/(L*Math.hypot(dx,dy)||1);
+        if(c>bc){bc=c;best={n,f:Math.min(1,Math.max(0,(dx*ex+dy*ey)/(L*L)))};}
+      });
+      em.v[i]=best?o.map((x,j)=>x+(sl.all[best.n][j]-x)*best.f):[...o];
+    });
+    changed();
+  }
+  function endSlide(){
+    controls.enabled=true; const s=sl; sl=null;
+    if(!s||!s.moved) return false;
+    const idx=s.idx,a=idx.map(i=>[...s.all[i]]),b=idx.map(i=>[...em.v[i]]);
+    history.push({undo:()=>{idx.forEach((i,k)=>{em.v[i]=[...a[k]];}); changed();},redo:()=>{idx.forEach((i,k)=>{em.v[i]=[...b[k]];}); changed();}});
+    return true;
+  }
   function startBox(e){
     controls.enabled=false; dom.setPointerCapture(e.pointerId);
     const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -334,7 +367,11 @@ export function mountViewport(el){
   dom.addEventListener('pointerdown',e=>{
     down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
     if(!down) return;
-    if(!gz.visible){ if(state.box&&state.mode==='edit') startBox(e); return; }
+    if(!gz.visible){
+      if(state.tool==='slide'&&state.mode==='edit'&&S.v.size){ startSlide(e); return; }
+      if(state.box&&state.mode==='edit') startBox(e);
+      return;
+    }
     const r=dom.getBoundingClientRect();
     rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
     gz.updateMatrixWorld(true);
@@ -344,7 +381,7 @@ export function mountViewport(el){
     drag={axis:h.object.userData.axis,x:e.clientX,y:e.clientY,idx,orig:edit?idx.map(i=>[...em.v[i]]):obj.position.clone(),total:0,c:gz.position.clone()};
   });
   dom.addEventListener('pointermove',e=>{
-    if(!drag){ if(bx) moveBox(e); return; }
+    if(!drag){ if(sl) moveSlide(e); else if(bx) moveBox(e); return; }
     const r=dom.getBoundingClientRect(),a=AX[drag.axis];
     const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*r.width,(1-q.y)/2*r.height];};
     const s0=P(drag.c),s1=P(drag.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
@@ -353,9 +390,10 @@ export function mountViewport(el){
     if(drag.idx){drag.idx.forEach((i,k)=>{em.v[i]=drag.orig[k].map((x,j)=>x+a.getComponent(j)*t);}); changed();}
     else{obj.position.copy(drag.orig).addScaledVector(a,t); set({tick:performance.now()});}
   });
-  dom.addEventListener('pointercancel',()=>{endDrag(); if(bx){bx=null; boxEl.hidden=true; controls.enabled=true;}});
+  dom.addEventListener('pointercancel',()=>{endDrag(); if(sl) endSlide(); if(bx){bx=null; boxEl.hidden=true; controls.enabled=true;}});
   dom.addEventListener('pointerup',e=>{
     if(drag){endDrag(); return;}
+    if(sl&&endSlide()){down=null; return;}
     if(bx&&endBox()){down=null; return;}
     const d=down; down=null;
     if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) selStep(()=>click(e));

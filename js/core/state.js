@@ -1,5 +1,5 @@
 const subs=new Set();
-export const state={mode:'object',tool:'select',menu:false,box:false,ortho:false,fmenu:false,image:null,viewLock:false,median:null,sel:'vertex',add:false,selObj:false,shade:'solid',counts:null,lang:localStorage.getItem('lang')||'de'};
+export const state={mode:'object',tool:'select',menu:false,box:false,ortho:false,fmenu:false,grid:true,image:null,viewLock:false,median:null,sel:'vertex',add:false,selObj:false,shade:'solid',counts:null,lang:localStorage.getItem('lang')||'de'};
 export const on=f=>subs.add(f);
 export function set(p){
   Object.assign(state,p);

@@ -62,3 +62,10 @@ body.side-closed #main{--sw:0px}
 #sidetab{position:absolute;z-index:6;right:var(--sw);top:50%;transform:translateY(-50%);width:20px;min-height:72px;height:72px;padding:0;border-radius:6px 0 0 6px;background:var(--bg-panel);border:1px solid var(--line);border-right:0;transition:right .18s}
 .fmenu{left:0;right:auto}
 input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid var(--line);border-radius:4px;min-height:var(--hit);min-width:0;padding:0 6px;font:inherit;text-align:right;-webkit-user-select:text;user-select:text}
+#toolbar{position:relative;display:block;width:calc(var(--hit) + 9px);padding:0;z-index:7}
+.tbin{position:absolute;left:0;top:0;bottom:0;min-width:100%;display:flex;flex-direction:column;gap:2px;padding:4px;background:var(--bg-panel);border-right:1px solid var(--line);overflow-y:auto}
+#toolbar.open .tbin{box-shadow:4px 0 12px rgba(0,0,0,.45)}
+#toolbar .ic{display:grid;place-items:center;width:var(--hit);min-height:var(--hit);flex:none}
+#toolbar .lb{display:none}
+#toolbar.open .lb{display:inline;white-space:nowrap;font-size:var(--fs)}
+#toolbar.open button{width:auto;padding:0 12px 0 0;display:flex;align-items:center;gap:2px;justify-content:flex-start}

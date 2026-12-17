@@ -30,6 +30,7 @@ export function mountHeader(el){
     if(d.f){if(d.f==='img') fileInput.click(); else actions.removeImage?.(); set({fmenu:false});}
     else if(d.d){actions.delMenu?.(d.d);set({menu:false});}
     else if(d.m) set({shade:d.m});
+    else if(d.g==='grid') set({grid:!state.grid});
     else if(d.s) set({sel:d.s});
     else if(d.a==='add') set({add:!state.add});
     else if(d.a==='box') set({box:!state.box});

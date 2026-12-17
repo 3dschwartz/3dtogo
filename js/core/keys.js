@@ -13,5 +13,5 @@ addEventListener('keydown',e=>{
   else if(state.mode==='edit'&&['Delete','Backspace','x'].includes(e.key)) actions.del?.();
   else if(state.mode==='edit'&&k==='f') actions.makeFace?.();
   else if(state.mode==='edit'&&k==='e') actions.makeEdge?.();
-  else if(k==='g') set({tool:'move'});
+  else if(k==='g'){const n=performance.now(); set({tool:state.mode==='edit'&&n-(addEventListener.lastG||0)<500?'slide':'move'}); addEventListener.lastG=n;}
 });
