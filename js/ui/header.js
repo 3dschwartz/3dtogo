@@ -19,12 +19,13 @@ export function mountHeader(el){
          `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button><button data-a="box" class="${state.box?'active':''}" title="${t('sel.box')} (B)">⬚</button>`:'')+
       (e?`
         <button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><span class="relwrap"><button class="flat" data-a="del" title="${t('act.delete')}">🗑</button>${state.menu?'<div class="delmenu" role="menu">'+DEL.map(k=>`<button class="flat" data-d="${k}">${t('del.'+k)}</button>`).join('')+'</div>':''}</span>`:'')+
+      (!e&&state.selObj?`<button class="flat" data-a="odel" title="${t('out.delete')}">🗑</button>`:'')+
       `<span class="spacer"></span>`+shadingHtml()+
       `<button class="flat" title="${t('hdr.voice')}">🎤</button><button class="flat" title="${t('hdr.ai')}">KI</button>
        <button class="flat" data-a="lang" title="${t('hdr.lang')}">${state.lang==='de'?'EN':'DE'}</button>
        <button class="flat" data-a="side" title="${t('hdr.side')}">☰</button>`;
   };
-  el.onchange=e=>{if(e.target.id==='mode'){const m=e.target.value;set(m==='edit'?{mode:m,selObj:true}:{mode:m});}};
+  el.onchange=e=>{if(e.target.id==='mode'){const m=e.target.value; if(m==='edit'&&!state.objects.length){set({tick:0}); return;} set(m==='edit'?{mode:m,selObj:true}:{mode:m});}};
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     const d=b.dataset;
@@ -40,6 +41,7 @@ export function mountHeader(el){
     else if(d.a==='undo') actions.undo?.();
     else if(d.a==='redo') actions.redo?.();
     else if(d.a==='desel') actions.deselect?.();
+    else if(d.a==='odel') actions.deleteObject?.();
     else if(d.a==='file') set({fmenu:!state.fmenu,menu:false,amenu:false});
     else if(d.a==='addm') set({amenu:!state.amenu,fmenu:false,menu:false});
     else if(d.a==='del') set({menu:!state.menu,fmenu:false,amenu:false});

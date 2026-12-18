@@ -6,6 +6,7 @@ import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide} from '../core/meshops.js';
+import {effVis,effLock} from '../core/layers.js';
 
 const IDLE=[.1,.1,.1],SEL=[1,.65,0];
 // Achsen wie in Blender (Z oben, Y = Tiefe), abgebildet auf Three.js (Y oben): X→X, Y→-Z, Z→Y
@@ -90,19 +91,19 @@ export function mountViewport(el){
   };
   const arrow=(g,c,i,tip)=>{
     const m=gmat(c);
-    const sh=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,.88,6),m); sh.position.y=.44;
-    const co=new THREE.Mesh(tip,m); co.position.y=.95;
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.9,6),m); sh.position.y=.45;
+    const co=new THREE.Mesh(tip,m); co.position.y=.96;
     const hit=new THREE.Mesh(new THREE.CylinderGeometry(hr,hr,1,6),hmat()); hit.position.y=.5;
     tag(i,sh,co,hit); g.add(sh,co,hit);
   };
-  const gzM=mkGizmo((g,c,i)=>arrow(g,c,i,new THREE.ConeGeometry(.035,.14,10)));
-  const gzS=mkGizmo((g,c,i)=>arrow(g,c,i,new THREE.BoxGeometry(.07,.07,.07)));
+  const gzM=mkGizmo((g,c,i)=>arrow(g,c,i,new THREE.ConeGeometry(.02,.09,10)));
+  const gzS=mkGizmo((g,c,i)=>arrow(g,c,i,new THREE.BoxGeometry(.045,.045,.045)));
   const gzR=mkGizmo((g,c,i)=>{
-    const ring=new THREE.Mesh(new THREE.TorusGeometry(.9,.007,6,64),gmat(c)); ring.rotation.x=Math.PI/2;
-    const hit=new THREE.Mesh(new THREE.TorusGeometry(.9,hr,6,32),hmat()); hit.rotation.x=Math.PI/2;
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.85,.004,6,64),gmat(c)); ring.rotation.x=Math.PI/2;
+    const hit=new THREE.Mesh(new THREE.TorusGeometry(.85,hr,6,32),hmat()); hit.rotation.x=Math.PI/2;
     tag(i,ring,hit); g.add(ring,hit);
   });
-  const cen=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,.12),gmat(0xcccccc));
+  const cen=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.07),gmat(0xcccccc));
   const cenHit=new THREE.Mesh(new THREE.SphereGeometry(hr*1.6,8,8),hmat());
   tag(3,cen,cenHit); gzS.add(cen,cenHit);
   let gzA=null;   // aktuell sichtbares Gizmo
@@ -119,14 +120,14 @@ export function mountViewport(el){
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
   function syncList(){
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,visible:o.visible,locked:o.locked})),activeId:active?active.id:null});
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked})),activeId:active?active.id:null});
   }
   function makeObject(k,emesh,pos){
     const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
     const mesh=new THREE.Mesh(emesh.geometry(),mat);
     mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,mat,outline:mkL(0xffa500),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,mat,outline:mkL(0xffa500),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false};
     mesh.userData.rec=r; rebuildGeo(r); return r;
   }
   function activate(r){
@@ -141,6 +142,7 @@ export function mountViewport(el){
     scene.remove(r.mesh); const i=objs.indexOf(r); if(i>=0) objs.splice(i,1);
     if(active===r) activate(objs[objs.length-1]||null); else syncList();
   }
+  const pickable=o=>o.visible&&!o.locked&&effVis(state.layers,o.layer)&&!effLock(state.layers,o.layer);
   const first=makeObject('o.cube',cube(1),new THREE.Vector3(0,PRIM_Y.cube,0)); attach(first); activate(first);
 
   // Auswahl: S.v/S.e/S.f; die Mengen der anderen Modi werden daraus abgeleitet
@@ -173,7 +175,7 @@ export function mountViewport(el){
     ov.visible=edit&&active.visible; pts.visible=gpts.visible=state.sel==='vertex';
     studio.visible=!(state.shade==='licht'||nm); lit.visible=!studio.visible;
     objs.forEach(o=>{
-      o.mesh.visible=o.visible;
+      o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.outline.visible=!edit&&state.selObj&&o===active; o.wire.visible=sw; o.nlines.visible=nm;
       o.mesh.material=nm?orient:(so||sw)?solid:o.mat; o.mesh.material.visible=!sw;
     });
@@ -387,7 +389,7 @@ export function mountViewport(el){
     const add=e.shiftKey||e.ctrlKey||e.metaKey||state.add;
     rc.setFromCamera(new THREE.Vector2(x/r.width*2-1,1-y/r.height*2),cam);
     if(state.mode==='object'||!active){
-      const list=objs.filter(o=>o.visible&&!o.locked).map(o=>o.mesh);
+      const list=objs.filter(pickable).map(o=>o.mesh);
       list.forEach(m=>m.updateMatrixWorld());
       const hit=rc.intersectObjects(list,false)[0];
       if(hit){activate(hit.object.userData.rec); set({selObj:true});}
@@ -490,9 +492,28 @@ export function mountViewport(el){
     const sa=selSnap();
     history.push({undo:()=>{detach(r); applySel(sb);},redo:()=>{attach(r); applySel(sa);}});
   };
+  actions.deleteObject=()=>{   // Entf im Objektmodus: gewähltes Objekt löschen (Undo bringt es zurück)
+    if(state.mode==='edit'||!active||!state.selObj) return;
+    const r=active,sb=selSnap();
+    detach(r); set({selObj:false});
+    const sa=selSnap();
+    history.push({undo:()=>{attach(r); applySel(sb);},redo:()=>{detach(r); applySel(sa);}});
+  };
+  actions.renameObject=(id,name)=>{
+    const r=objs.find(x=>x.id===id); if(!r) return;
+    const old=r.label,nv=(name||'').trim()||null; if(nv===old) return;
+    r.label=nv; syncList();
+    history.push({undo:()=>{r.label=old; syncList();},redo:()=>{r.label=nv; syncList();}});
+  };
+  actions.assignLayer=lid=>{   // gewähltes Objekt einer Ebene zuordnen
+    if(state.mode==='edit'||!active||!state.selObj||active.layer===lid) return;
+    const r=active,old=r.layer,chg=l=>{r.layer=l; syncList(); set({tick:performance.now()});};
+    chg(lid); history.push({undo:()=>chg(old),redo:()=>chg(lid)});
+  };
+  actions.moveObjectsLayer=(from,to)=>{objs.forEach(o=>{if(o.layer===from) o.layer=to;}); syncList();};
   actions.selectObject=id=>{
     if(state.mode==='edit') return;
-    const r=objs.find(x=>x.id===id); if(!r||r.locked||!r.visible) return;
+    const r=objs.find(x=>x.id===id); if(!r||!pickable(r)) return;
     selStep(()=>{activate(r); set({selObj:true});});
   };
   actions.objToggle=(id,p)=>{
@@ -557,14 +578,20 @@ export function mountViewport(el){
   }
   function viewTo(dir){
     setOrtho(true);
+    // exakte Zielrichtung; Ober-/Unteransicht mit minimalem Versatz nach +Z (Three), damit "oben" auf dem Bildschirm eindeutig ist
+    const end=new THREE.Vector3(...dir);
+    if(Math.abs(end.y)>.5) end.set(0,Math.sign(end.y)*Math.cos(1e-4),Math.sin(1e-4));
     const tg=controls.target,dist=cam.position.distanceTo(tg),from=cam.position.clone().sub(tg).normalize();
-    const q=new THREE.Quaternion().setFromUnitVectors(from,new THREE.Vector3(...dir));
+    const q=new THREE.Quaternion().setFromUnitVectors(from,end);
+    controls.enableDamping=false; controls.update();   // Restträgheit der Drehung abschalten, sonst bleibt die Ansicht schief
     const t0=performance.now(); animating=true; cancelAnimationFrame(animId);
     const step=now=>{
-      const k=Math.min(1,(now-t0)/250),e=k*k*(3-2*k);
-      cam.position.copy(tg).addScaledVector(from.clone().applyQuaternion(new THREE.Quaternion().slerp(q,e)),dist);
+      const k=Math.min(1,(now-t0)/250),ease=k*k*(3-2*k);
+      const d=k>=1?end:from.clone().applyQuaternion(new THREE.Quaternion().slerp(q,ease));
+      cam.position.copy(tg).addScaledVector(d,dist);
       controls.update();
-      if(k<1) animId=requestAnimationFrame(step); else {animating=false; lastQ.copy(cam.quaternion);}
+      if(k<1) animId=requestAnimationFrame(step);
+      else {animating=false; controls.enableDamping=true; lastQ.copy(cam.quaternion);}
     };
     animId=requestAnimationFrame(step);
   }
@@ -583,7 +610,7 @@ export function mountViewport(el){
     controls.update();
     if(state.ortho&&!state.viewLock&&!animating&&cam.quaternion.angleTo(lastQ)>1e-4) setOrtho(false);   // Drehen → Kameraansicht
     lastQ.copy(cam.quaternion);
-    if(gzA) gzA.scale.setScalar(cam.isOrthographicCamera?oh/cam.zoom*.41:cam.position.distanceTo(gzA.position)*.15);
+    if(gzA) gzA.scale.setScalar(cam.isOrthographicCamera?oh/cam.zoom*.3:cam.position.distanceTo(gzA.position)*.11);
     renderer.render(scene,cam);
     vc.update();
   });

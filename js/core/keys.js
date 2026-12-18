@@ -8,9 +8,10 @@ addEventListener('keydown',e=>{
   else if(state.mode==='edit'&&e.altKey&&e.code==='KeyA'){e.preventDefault();actions.deselect?.();}
   else if(state.mode==='edit'&&e.shiftKey&&k==='d'){e.preventDefault();actions.duplicate?.();}
   else if(state.mode==='edit'&&k==='b') set({box:!state.box});
-  else if(e.key==='Tab'){e.preventDefault();const m=state.mode==='edit'?'object':'edit';set(m==='edit'?{mode:m,selObj:true}:{mode:m});}
+  else if(e.key==='Tab'){e.preventDefault();const m=state.mode==='edit'?'object':'edit'; if(m==='edit'&&!state.objects.length) return;set(m==='edit'?{mode:m,selObj:true}:{mode:m});}
   else if(state.mode==='edit'&&['1','2','3'].includes(e.key)) set({sel:['vertex','edge','face'][e.key-1]});
   else if(state.mode==='edit'&&['Delete','Backspace','x'].includes(e.key)) actions.del?.();
+  else if(state.mode==='object'&&['Delete','Backspace','x'].includes(e.key)) actions.deleteObject?.();
   else if(state.mode==='edit'&&k==='f') actions.makeFace?.();
   else if(state.mode==='edit'&&k==='e') actions.makeEdge?.();
   else if(k==='g'){const n=performance.now(); set({tool:state.mode==='edit'&&n-(addEventListener.lastG||0)<500?'slide':'move'}); addEventListener.lastG=n;}

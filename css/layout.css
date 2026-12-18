@@ -70,3 +70,7 @@ input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid v
 #toolbar.open .lb{display:inline;white-space:nowrap;font-size:var(--fs)}
 #toolbar.open button{width:auto;padding:0 12px 0 0;display:flex;align-items:center;gap:2px;justify-content:flex-start}
 .oi{color:var(--text-dim);padding-left:6px}
+.ltools{display:flex;gap:4px;padding:4px 8px;background:var(--bg-panel)}
+.ltools button{flex:1}
+.rn{flex:1;text-align:left;min-width:0}
+.row button:disabled{opacity:.25}
