@@ -16,5 +16,6 @@ export const de={
 'sel.box':'Rahmenauswahl','act.dup':'Duplizieren (Umschalt+D)','view.front':'Vorne','view.back':'Hinten','view.right':'Rechts','view.left':'Links','view.top':'Oben','view.bottom':'Unten',
 'view.proj':'Orthogonal / Perspektive umschalten','view.lock':'Orthogonale Ansicht sperren',
 'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft',
-'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus'
+'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus',
+'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte'
 };

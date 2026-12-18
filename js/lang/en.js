@@ -16,5 +16,6 @@ export const en={
 'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom',
 'view.proj':'Toggle orthographic / perspective','view.lock':'Lock orthographic view',
 'act.desel':'Deselect all (Alt+A)','act.extrude':'Extrude','act.subdiv':'Subdivide','file.img':'Load image (JPG) …','file.imgrm':'Remove image','panel.image':'Image','img.width':'Width','img.opacity':'Opacity',
-'tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off'
+'tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off',
+'o.plane':'Plane','o.circle':'Circle','panel.objects':'Objects'
 };

@@ -14,4 +14,6 @@ addEventListener('keydown',e=>{
   else if(state.mode==='edit'&&k==='f') actions.makeFace?.();
   else if(state.mode==='edit'&&k==='e') actions.makeEdge?.();
   else if(k==='g'){const n=performance.now(); set({tool:state.mode==='edit'&&n-(addEventListener.lastG||0)<500?'slide':'move'}); addEventListener.lastG=n;}
+  else if(!mod&&k==='r') set({tool:'rotate'});
+  else if(!mod&&k==='s') set({tool:'scale'});
 });
