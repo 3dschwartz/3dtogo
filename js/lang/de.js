@@ -18,5 +18,6 @@ export const de={
 'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft',
 'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus',
 'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte',
-'l.scene':'Szene','l.new':'Ebene','out.add':'Ebene hinzufügen','out.rename':'Umbenennen (auch Doppeltipp auf den Namen)','out.delete':'Löschen','out.assign':'Gewähltes Objekt in diese Ebene'
+'l.scene':'Szene','l.new':'Ebene','out.add':'Ebene hinzufügen','out.rename':'Umbenennen (auch Doppeltipp auf den Namen)','out.delete':'Löschen','out.assign':'Gewähltes Objekt in diese Ebene',
+'out.grab':'Anpacken und in eine Ebene fallen lassen'
 };

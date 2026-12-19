@@ -5,9 +5,9 @@ const T=[['select','⬚'],['move','✥'],['rotate','⟳'],['scale','⤢']];
 const E=[['slide','⇆']];   // Werkzeug nur im Bearbeitungsmodus
 const A=[['face','▱','act.face','makeFace'],['edge','⟋','act.edge','makeEdge'],['dup','⧉','act.dup','duplicate'],
          ['extrude','⇪','act.extrude','extrude'],['subdiv','⊞','act.subdiv','subdivide']];
-// Linke Leiste: statt Tooltips klappt der Griff » die Namen kurz aus (schließt nach Auswahl oder nach 4 s)
+// Linke Leiste: der Griff » klappt die Namen aus und wieder ein (kein automatisches Einklappen)
 export function mountToolbar(el){
-  let open=false,timer=0;
+  let open=false;
   const btn=(attr,icon,label,act)=>`<button ${attr} aria-label="${label}"${act?' class="active"':''}><span class="ic">${icon}</span><span class="lb">${label}</span></button>`;
   const draw=()=>{
     el.classList.toggle('open',open);
@@ -16,15 +16,11 @@ export function mountToolbar(el){
       (state.mode==='edit'?'<hr>'+E.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+
         A.map(([k,i,tt])=>btn(`data-a="${k}"`,i,t(tt))).join(''):'')+'</div>';
   };
-  const close=()=>{clearTimeout(timer); open=false; draw();};
-  const arm=()=>{clearTimeout(timer); if(open) timer=setTimeout(close,4000);};
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
-    if(b.dataset.a==='tb'){open=!open; draw(); arm(); return;}
+    if(b.dataset.a==='tb'){open=!open; draw(); return;}
     if(b.dataset.k) set({tool:b.dataset.k});
     else if(b.dataset.a) actions[A.find(x=>x[0]===b.dataset.a)[3]]?.();
-    if(open) close();
   };
-  el.onpointerdown=arm;
   draw(); on(draw);
 }

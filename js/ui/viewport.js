@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
+import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import {state,set,on} from '../core/state.js';
 import {key} from '../core/editmesh.js';
 import {cube,plane,circle} from '../core/primitives.js';
@@ -8,7 +11,9 @@ import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide} from '../core/meshops.js';
 import {effVis,effLock} from '../core/layers.js';
 
-const IDLE=[.1,.1,.1],SEL=[1,.65,0];
+// Farben nach Blender-Vorgabe: Elemente orange, aktives Element weiß; Objektumriss dunkelorange, aktives Objekt hellorange
+const IDLE=[.1,.1,.1],SEL=[1,.65,0],SELV=[1,.52,0],WHITE=[1,1,1];
+const OBJ_SEL=[.93,.34,0],OBJ_ACT=[1,.67,.25];
 // Achsen wie in Blender (Z oben, Y = Tiefe), abgebildet auf Three.js (Y oben): X→X, Y→-Z, Z→Y
 const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,-1),new THREE.Vector3(0,1,0)];
 const GC=[0xe5473a,0x6dbb3a,0x3a7be5];
@@ -36,10 +41,12 @@ const normalLines=em=>{
 
 export function mountViewport(el){
   const renderer=new THREE.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  const dpr=Math.min(devicePixelRatio,2);
+  renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled=true;
   const dom=renderer.domElement; el.appendChild(dom);
   const coarse=matchMedia('(pointer:coarse)').matches;
+  const tapPx=coarse?14:6,tapMs=coarse?700:400;   // Tippen mit dem Finger wackelt mehr als die Maus
 
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x3d3d3d);
@@ -69,15 +76,24 @@ export function mountViewport(el){
   orient.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n    diffuseColor.rgb=gl_FrontFacing?vec3(.02,.1,.9):vec3(.8,.02,.02);');};
   orient.customProgramCacheKey=()=>'orient';
 
-  // Bearbeitungs-Overlay (hängt am aktiven Objekt) mit Geisterdarstellung für verdeckte Teile (Durchsicht)
-  const lines=new THREE.LineSegments(buf([],[]),new THREE.LineBasicMaterial({vertexColors:true}));
+  // Bearbeitungs-Overlay (hängt am aktiven Objekt): Kanten als Linien mit fester Pixelbreite (auf dem iPad sonst kaum sichtbar),
+  // Geisterdarstellung für verdeckte Teile (Durchsicht), weiße Markierung für das aktive Element
+  const lmat=new LineMaterial({linewidth:1.6*dpr,vertexColors:true});
+  const glmat=new LineMaterial({linewidth:1.6*dpr,vertexColors:true,transparent:true,opacity:.35,depthFunc:THREE.GreaterDepth,depthWrite:false});
+  const lines=new LineSegments2(new LineSegmentsGeometry(),lmat);
+  const glines=new LineSegments2(lines.geometry,glmat);
+  let hasLines=false;
   const pts=new THREE.Points(buf([],[]),new THREE.PointsMaterial({vertexColors:true,size:coarse?11:7,sizeAttenuation:false}));
   const fsel=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
+  const fact=new THREE.Mesh(buf([]),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
   const ghost={vertexColors:true,transparent:true,opacity:.35,depthFunc:THREE.GreaterDepth,depthWrite:false};
-  const glines=new THREE.LineSegments(lines.geometry,new THREE.LineBasicMaterial(ghost));
   const gpts=new THREE.Points(pts.geometry,new THREE.PointsMaterial({...ghost,size:coarse?11:7,sizeAttenuation:false}));
   const gfsel=new THREE.Mesh(fsel.geometry,new THREE.MeshBasicMaterial({color:0xffa500,transparent:true,opacity:.2,depthFunc:THREE.GreaterDepth,depthWrite:false,side:THREE.DoubleSide}));
-  const ov=new THREE.Group(); ov.add(lines,pts,fsel,glines,gpts,gfsel);
+  const ov=new THREE.Group(); ov.add(lines,pts,fsel,fact,glines,gpts,gfsel);
+
+  // Objekt-Ursprünge der gewählten Objekte (orange Punkte wie in Blender)
+  const originPts=new THREE.Points(buf([],[]),new THREE.PointsMaterial({vertexColors:true,size:coarse?10:7,sizeAttenuation:false,depthTest:false,transparent:true}));
+  originPts.renderOrder=998; originPts.frustumCulled=false; scene.add(originPts);
 
   // Gizmos: Verschieben (Pfeile), Drehen (Ringe), Skalieren (Pfeile mit Würfeln + Mitte für gleichmäßig); sichtbar sehr dünn, Trefferfläche größer
   const hr=coarse?.12:.06;
@@ -108,26 +124,59 @@ export function mountViewport(el){
   tag(3,cen,cenHit); gzS.add(cen,cenHit);
   let gzA=null;   // aktuell sichtbares Gizmo
 
-  // Objekte: jedes hat ein Edit-Mesh (em), ein Three-Mesh und eigene Linien; "active" ist das bearbeitete Objekt
+  // Objekt-Umriss (Blender-Konvention): Silhouette der gewählten Objekte per Maske + Kantenerkennung, unabhängig von der Pixeldichte
+  const rt=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true});
+  rt.texture.minFilter=rt.texture.magFilter=THREE.NearestFilter;
+  const mBlack=new THREE.MeshBasicMaterial({color:0x000000,side:THREE.DoubleSide});
+  const mRed=new THREE.MeshBasicMaterial({color:0xff0000,side:THREE.DoubleSide});
+  const mGreen=new THREE.MeshBasicMaterial({color:0x00ff00,side:THREE.DoubleSide});
+  const quadMat=new THREE.ShaderMaterial({
+    uniforms:{tex:{value:rt.texture},px:{value:new THREE.Vector2(1,1)},rad:{value:dpr*1.2}},
+    transparent:true,depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`uniform sampler2D tex; uniform vec2 px; uniform float rad; varying vec2 vUv;
+      void main(){
+        vec4 c=texture2D(tex,vUv);
+        if(c.r+c.g>.5) discard;
+        float s=0.,a=0.;
+        for(int i=0;i<8;i++){
+          float t=6.2831853*float(i)/8.;
+          for(int k=1;k<=2;k++){
+            vec4 n=texture2D(tex,vUv+vec2(cos(t),sin(t))*px*rad*float(k));
+            s=max(s,n.r); a=max(a,n.g);
+          }
+        }
+        if(s+a<.5) discard;
+        gl_FragColor=a>.5?vec4(1.,.67,.25,1.):vec4(.93,.34,0.,1.);
+      }`});
+  const quadMesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),quadMat); quadMesh.frustumCulled=false;
+  const quadScene=new THREE.Scene(); quadScene.add(quadMesh);
+  const quadCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+
+  // Objekte: jedes hat ein Edit-Mesh (em), ein Three-Mesh und eigene Linien; "active" ist das bearbeitete bzw. zuletzt gewählte Objekt,
+  // o.sel markiert die gewählten Objekte (Mehrfachauswahl)
   const objs=[]; let active=null,em=null,obj=null,uid=0; const counts={};
   const S={v:new Set(),e:new Set(),f:new Set()};
-  const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear();};
+  const act={v:null,e:null,f:null};   // aktives Element (zuletzt gewählt), wird weiß dargestellt
+  const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear(); act.v=act.e=act.f=null;};
+  const selRecs=()=>objs.filter(o=>o.sel);
   function rebuildGeo(r){
     r.mesh.geometry.dispose(); r.mesh.geometry=r.em.geometry();
     const ep=r.em.edges.flatMap(([a,b])=>[...r.em.v[a],...r.em.v[b]]);
-    [r.outline,r.wire].forEach(l=>{l.geometry.dispose(); l.geometry=buf(ep);});
+    r.wire.geometry.dispose(); r.wire.geometry=buf(ep);
     r.nlines.geometry.dispose(); r.nlines.geometry=buf(normalLines(r.em));
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
-  function syncList(){
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked})),activeId:active?active.id:null});
+  function syncList(){   // Objektliste für das Ebenen-Fenster; setzt auch selObj (irgendein Objekt gewählt)
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active})),
+         activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
   function makeObject(k,emesh,pos){
     const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
     const mesh=new THREE.Mesh(emesh.geometry(),mat);
-    mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos);
+    mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos); mesh.layers.enable(1);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,mat,outline:mkL(0xffa500),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,mat,wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
     mesh.userData.rec=r; rebuildGeo(r); return r;
   }
   function activate(r){
@@ -144,8 +193,18 @@ export function mountViewport(el){
   }
   const pickable=o=>o.visible&&!o.locked&&effVis(state.layers,o.layer)&&!effLock(state.layers,o.layer);
   const first=makeObject('o.cube',cube(1),new THREE.Vector3(0,PRIM_Y.cube,0)); attach(first); activate(first);
+  // Auswahl im Objektmodus (Blender): Klick ersetzt; mit Umschalt/＋ erweitert: bereits gewähltes → aktiv, aktives → abwählen
+  function pickObj(rec,add){
+    if(!rec){ if(!add) objs.forEach(o=>{o.sel=false;}); syncList(); return; }
+    if(add){
+      if(rec.sel&&rec!==active) activate(rec);
+      else if(rec.sel){rec.sel=false; const o=selRecs().pop(); if(o) activate(o);}
+      else{rec.sel=true; activate(rec);}
+    }else{objs.forEach(o=>{o.sel=o===rec;}); activate(rec);}
+    syncList();
+  }
 
-  // Auswahl: S.v/S.e/S.f; die Mengen der anderen Modi werden daraus abgeleitet
+  // Auswahl im Bearbeitungsmodus: S.v/S.e/S.f; die Mengen der anderen Modi werden daraus abgeleitet
   const fe=f=>f.map((a,i)=>key(a,f[(i+1)%f.length]));
   function flush(){
     if(state.sel==='vertex'){
@@ -160,41 +219,51 @@ export function mountViewport(el){
     }
   }
   function refresh(){
-    const V=em.v,lp=[],lc=[],pc=[],fp=[];
-    em.edges.forEach(([a,b])=>{lp.push(...V[a],...V[b]); const c=S.e.has(key(a,b))?SEL:IDLE; lc.push(...c,...c);});
-    V.forEach((_,i)=>pc.push(...(S.v.has(i)?SEL:IDLE)));
-    S.f.forEach(i=>{const f=em.f[i]; for(let k=1;k<f.length-1;k++) fp.push(...V[f[0]],...V[f[k]],...V[f[k+1]]);});
-    [[lines,lp,lc],[pts,V.flat(),pc],[fsel,fp]].forEach(([o,p,c])=>{o.geometry.dispose(); o.geometry=buf(p,c);});
-    glines.geometry=lines.geometry; gpts.geometry=pts.geometry; gfsel.geometry=fsel.geometry;
+    const V=em.v,lp=[],lc=[],pc=[],fp=[],fa=[];
+    em.edges.forEach(([a,b])=>{
+      const k=key(a,b),c=S.e.has(k)?(k===act.e?WHITE:SEL):IDLE; lp.push(...V[a],...V[b]); lc.push(...c,...c);
+    });
+    V.forEach((_,i)=>pc.push(...(S.v.has(i)?(i===act.v?WHITE:SELV):IDLE)));
+    S.f.forEach(i=>{const f=em.f[i]; for(let k=1;k<f.length-1;k++){const t3=[...V[f[0]],...V[f[k]],...V[f[k+1]]]; fp.push(...t3); if(i===act.f) fa.push(...t3);}});
+    hasLines=lp.length>0;
+    if(hasLines){lines.geometry.dispose(); lines.geometry=new LineSegmentsGeometry().setPositions(lp).setColors(lc); glines.geometry=lines.geometry;}
+    [[pts,V.flat(),pc],[fsel,fp],[fact,fa]].forEach(([o,p,c])=>{o.geometry.dispose(); o.geometry=buf(p,c);});
+    gpts.geometry=pts.geometry; gfsel.geometry=fsel.geometry;
   }
   const centerW=()=>{const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); return c.divideScalar(S.v.size).add(obj.position);};
+  const centerObjs=rs=>rs.reduce((c,o)=>c.add(o.mesh.position),new THREE.Vector3()).divideScalar(rs.length);
   function sync(){
     const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid';
     if(active){flush(); refresh();}
     grid.visible=state.grid;
-    ov.visible=edit&&active.visible; pts.visible=gpts.visible=state.sel==='vertex';
+    ov.visible=edit&&active.mesh.visible; pts.visible=gpts.visible=state.sel==='vertex'; lines.visible=glines.visible=hasLines;
     studio.visible=!(state.shade==='licht'||nm); lit.visible=!studio.visible;
     objs.forEach(o=>{
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
-      o.outline.visible=!edit&&state.selObj&&o===active; o.wire.visible=sw; o.nlines.visible=nm;
+      o.wire.visible=sw; o.nlines.visible=nm;
       o.mesh.material=nm?orient:(so||sw)?solid:o.mat; o.mesh.material.visible=!sw;
     });
+    const sr=selRecs(),op=[],oc=[];
+    if(!edit) sr.forEach(o=>{op.push(...o.mesh.position.toArray()); oc.push(...(o===active?OBJ_ACT:OBJ_SEL));});
+    originPts.geometry.dispose(); originPts.geometry=buf(op,oc);
     state.counts=active?{v:S.v.size,e:S.e.size,f:S.f.size,tv:em.v.length,te:em.edges.length,tf:em.f.length}:null;
-    const has=!!active&&(edit?S.v.size>0:state.selObj), tool=state.tool;
+    const has=!!active&&(edit?S.v.size>0:sr.length>0), tool=state.tool;
     gzM.visible=gzR.visible=gzS.visible=false; gzA=null;
+    const pivot=has?(edit?centerW():centerObjs(sr)):null;
     if(has&&(tool==='move'||tool==='rotate'||tool==='scale')){
-      gzA=tool==='move'?gzM:tool==='rotate'?gzR:gzS; gzA.visible=true;
-      gzA.position.copy(edit?centerW():obj.position);
+      gzA=tool==='move'?gzM:tool==='rotate'?gzR:gzS; gzA.visible=true; gzA.position.copy(pivot);
     }
-    state.median=has?toB((edit?centerW():obj.position).toArray()):null;   // Blender-Koordinaten
+    state.median=has?toB(pivot.toArray()):null;   // Blender-Koordinaten
   }
   on(sync); sync();
 
-  // Undo-Schritte: Auswahl (inkl. aktives Objekt) und Netzänderungen
-  const selSnap=()=>({a:active?active.id:null,v:[...S.v],e:[...S.e],f:[...S.f],o:state.selObj});
+  // Undo-Schritte: Auswahl (aktives Objekt, gewählte Objekte, Elemente) und Netzänderungen
+  const selSnap=()=>({a:active?active.id:null,os:selRecs().map(o=>o.id),v:[...S.v],e:[...S.e],f:[...S.f]});
   const applySel=s=>{
     const r=objs.find(x=>x.id===s.a); if(r&&r!==active) activate(r);
-    S.v=new Set(s.v); S.e=new Set(s.e); S.f=new Set(s.f); set({selObj:s.o,tick:performance.now()});
+    objs.forEach(o=>{o.sel=s.os.includes(o.id);});
+    S.v=new Set(s.v); S.e=new Set(s.e); S.f=new Set(s.f); act.v=act.e=act.f=null;
+    syncList();
   };
   const selStep=fn=>{
     const b=selSnap(); fn(); const a=selSnap();
@@ -204,6 +273,7 @@ export function mountViewport(el){
   const snap=r=>({v:r.em.v.map(p=>[...p]),f:r.em.f.map(f=>[...f]),e:r.em.edges.map(x=>[...x])});
   const restore=(r,s)=>{r.em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f]),s.e.map(x=>[...x])); clearSel(); changed(r);};
   const setPos=(r,idx,arr)=>{idx.forEach((i,k)=>{r.em.v[i]=[...arr[k]];}); changed(r);};
+  const restoreT=(c,p,v)=>{c.r.mesh.position.copy(p); c.idx.forEach((i,k)=>{c.r.em.v[i]=[...v[k]];}); rebuildGeo(c.r); set({tick:performance.now()});};
   const shift=(r,idx,a,t)=>{
     if(idx){idx.forEach(i=>{for(let j=0;j<3;j++) r.em.v[i][j]+=a.getComponent(j)*t;}); changed(r);}
     else{r.mesh.position.addScaledVector(a,t); set({tick:performance.now()});}
@@ -218,7 +288,7 @@ export function mountViewport(el){
     if(state.mode!=='edit'||!active) return false;
     const r=active,sb=selSnap(),before=snap(r),res=op(em,S);
     if(!res) return false;
-    S.v=res.v; S.e=res.e; S.f=res.f;
+    S.v=res.v; S.e=res.e; S.f=res.f; act.v=act.e=act.f=null;
     const after=snap(r),sa=selSnap(); changed(r);
     history.push({undo:()=>{restore(r,before);applySel(sb);},redo:()=>{restore(r,after);applySel(sa);}});
     return true;
@@ -234,7 +304,7 @@ export function mountViewport(el){
   }
   function moveSlide(e){
     const dx=e.clientX-sl.x,dy=e.clientY-sl.y;
-    if(!sl.moved&&Math.hypot(dx,dy)<6) return;
+    if(!sl.moved&&Math.hypot(dx,dy)<tapPx) return;
     sl.moved=true;
     const rr=dom.getBoundingClientRect(); sl.r.mesh.updateMatrixWorld();
     const P=v=>{const q=new THREE.Vector3(...v).applyMatrix4(sl.r.mesh.matrixWorld).project(cam); return [(q.x+1)/2*rr.width,(1-q.y)/2*rr.height];};
@@ -257,7 +327,8 @@ export function mountViewport(el){
     return true;
   }
 
-  // Gizmo-Ziehen: Verschieben (Achse), Drehen (Ring), Skalieren (Achse oder Mitte = gleichmäßig)
+  // Gizmo-Ziehen: Verschieben (Achse), Drehen (Ring), Skalieren (Achse oder Mitte = gleichmäßig).
+  // Objektmodus: alle gewählten Objekte (Drehpunkt = Mittelwert ihrer Ursprünge); Bearbeitungsmodus: gewählte Punkte um ihren Mittelpunkt.
   let drag=null;
   const ang=(c,x,y)=>{
     const rr=dom.getBoundingClientRect(),q=c.clone().project(cam);
@@ -265,28 +336,25 @@ export function mountViewport(el){
   };
   function startDrag(e,h){
     down=null; controls.enabled=false; dom.setPointerCapture(e.pointerId);
-    const tool=state.tool,edit=state.mode==='edit',r=active,mvObj=tool==='move'&&!edit;
-    const idx=edit?[...S.v]:r.em.v.map((_,i)=>i);
-    drag={tool,axis:h.object.userData.axis,r,x:e.clientX,y:e.clientY,total:0,c:gzA.position.clone(),L:gzA.scale.x,acc:0,
-      idx:mvObj?null:idx,orig:mvObj?r.mesh.position.clone():idx.map(i=>[...r.em.v[i]])};
-    if(tool==='rotate'){drag.last=ang(drag.c,e.clientX,e.clientY);}
+    const tool=state.tool,edit=state.mode==='edit';
+    const ts=(edit?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
+      .map(t=>({r:t.r,idx:t.idx,p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
+    drag={tool,edit,axis:h.object.userData.axis,ts,x:e.clientX,y:e.clientY,total:0,c:gzA.position.clone(),L:gzA.scale.x,acc:0,last:0};
+    if(tool==='rotate') drag.last=ang(drag.c,e.clientX,e.clientY);
   }
   function doDrag(e){
     const d=drag,rr=dom.getBoundingClientRect(),V3=THREE.Vector3;
     const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*rr.width,(1-q.y)/2*rr.height];};
-    const pv=d.c.clone().sub(d.r.mesh.position);   // Drehpunkt in Objektkoordinaten
+    let t=0,a=null,xf=null;
     if(d.tool==='move'){
-      const a=AX[d.axis],s0=P(d.c),s1=P(d.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
-      const t=((e.clientX-d.x)*sx+(e.clientY-d.y)*sy)/((sx*sx+sy*sy)||1); d.total=t;
-      if(d.idx){d.idx.forEach((i,k)=>{d.r.em.v[i]=d.orig[k].map((x,j)=>x+a.getComponent(j)*t);}); changed(d.r);}
-      else{d.r.mesh.position.copy(d.orig).addScaledVector(a,t); set({tick:performance.now()});}
+      a=AX[d.axis]; const s0=P(d.c),s1=P(d.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
+      t=((e.clientX-d.x)*sx+(e.clientY-d.y)*sy)/((sx*sx+sy*sy)||1); d.total=t;
     }else if(d.tool==='rotate'){
-      const a=AX[d.axis],th=ang(d.c,e.clientX,e.clientY);
+      const ax=AX[d.axis],th=ang(d.c,e.clientX,e.clientY);
       let dd=th-d.last; dd=Math.atan2(Math.sin(dd),Math.cos(dd)); d.acc+=dd; d.last=th;
       const toCam=cam.isOrthographicCamera?cam.getWorldDirection(new V3()).negate():cam.position.clone().sub(d.c).normalize();
-      const an=d.acc*(a.dot(toCam)>=0?1:-1); d.total=an;
-      const q=new THREE.Quaternion().setFromAxisAngle(a,an);
-      d.idx.forEach((i,k)=>{d.r.em.v[i]=new V3(...d.orig[k]).sub(pv).applyQuaternion(q).add(pv).toArray();}); changed(d.r);
+      const an=d.acc*(ax.dot(toCam)>=0?1:-1); d.total=an;
+      const q=new THREE.Quaternion().setFromAxisAngle(ax,an); xf=v=>v.applyQuaternion(q);
     }else{
       let f; const ax=d.axis===3?null:AX[d.axis];
       if(!ax) f=Math.exp(((e.clientX-d.x)-(e.clientY-d.y))/200);
@@ -294,25 +362,26 @@ export function mountViewport(el){
         const s0=P(d.c),s1=P(d.c.clone().add(ax)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
         f=Math.max(.01,1+((e.clientX-d.x)*sx+(e.clientY-d.y)*sy)/((sx*sx+sy*sy)||1)/d.L);
       }
-      d.total=f-1;
-      d.idx.forEach((i,k)=>{
-        const v=new V3(...d.orig[k]).sub(pv);
-        if(ax) v.addScaledVector(ax,ax.dot(v)*(f-1)); else v.multiplyScalar(f);
-        d.r.em.v[i]=v.add(pv).toArray();
-      });
-      changed(d.r);
+      d.total=f-1; xf=v=>{if(ax) v.addScaledVector(ax,ax.dot(v)*(f-1)); else v.multiplyScalar(f); return v;};
     }
+    d.ts.forEach(c=>{
+      const pv=d.edit?d.c.clone().sub(c.p):new V3();   // Drehpunkt für die Punkte (Objektkoordinaten)
+      if(!d.edit) c.r.mesh.position.copy(xf?d.c.clone().add(xf(c.p.clone().sub(d.c))):c.p.clone().addScaledVector(a,t));
+      if(xf) c.idx.forEach((i,k)=>{c.r.em.v[i]=xf(new V3(...c.v[k]).sub(pv)).add(pv).toArray();});
+      else if(d.edit) c.idx.forEach((i,k)=>{c.r.em.v[i]=c.v[k].map((x,j)=>x+a.getComponent(j)*t);});
+      if(xf||d.edit) rebuildGeo(c.r);
+    });
+    set({tick:performance.now()});
   }
   const endDrag=()=>{
     if(!drag) return;
     controls.enabled=true; const d=drag; drag=null;
     if(Math.abs(d.total)<1e-6) return;
-    const r=d.r,idx=d.idx;
-    if(d.tool==='move'){const a=AX[d.axis],t=d.total; history.push({undo:()=>shift(r,idx,a,-t),redo:()=>shift(r,idx,a,t)});}
-    else{const a0=d.orig,b0=idx.map(i=>[...r.em.v[i]]); history.push({undo:()=>setPos(r,idx,a0),redo:()=>setPos(r,idx,b0)});}
+    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v))});
   };
 
-  // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen; gewählt wird alles im Rahmen, auch Verdecktes
+  // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen, die Ansicht bleibt dabei stehen; gewählt wird alles im Rahmen, auch Verdecktes
   const rc=new THREE.Raycaster();
   let down=null,bx=null;
   const boxEl=document.createElement('div'); boxEl.className='boxsel'; boxEl.hidden=true; el.appendChild(boxEl);
@@ -323,19 +392,18 @@ export function mountViewport(el){
   }
   function moveBox(e){
     const r=dom.getBoundingClientRect(); bx.x1=e.clientX-r.left; bx.y1=e.clientY-r.top;
-    if(Math.hypot(bx.x1-bx.x0,bx.y1-bx.y0)<6) return;
+    if(Math.hypot(bx.x1-bx.x0,bx.y1-bx.y0)<tapPx) return;
     boxEl.hidden=false;
     Object.assign(boxEl.style,{left:Math.min(bx.x0,bx.x1)+'px',top:Math.min(bx.y0,bx.y1)+'px',width:Math.abs(bx.x1-bx.x0)+'px',height:Math.abs(bx.y1-bx.y0)+'px'});
   }
   function endBox(){
     controls.enabled=true; const b=bx; bx=null; boxEl.hidden=true;
-    if(!b||Math.hypot(b.x1-b.x0,b.y1-b.y0)<6) return false;
+    if(!b||Math.hypot(b.x1-b.x0,b.y1-b.y0)<tapPx) return false;
     selStep(()=>applyBox(b)); return true;
   }
   function applyBox(b){
     const r=dom.getBoundingClientRect(),x0=Math.min(b.x0,b.x1),x1=Math.max(b.x0,b.x1),y0=Math.min(b.y0,b.y1),y1=Math.max(b.y0,b.y1);
-    obj.updateMatrixWorld();
-    const P=v=>{const w=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld),q=w.clone().project(cam);
+    const P=(m,v)=>{const w=new THREE.Vector3(...v).applyMatrix4(m.matrixWorld),q=w.clone().project(cam);
       return {w,ok:q.z<1,x:(q.x+1)/2*r.width,y:(1-q.y)/2*r.height};};
     const inside=p=>p.ok&&p.x>=x0&&p.x<=x1&&p.y>=y0&&p.y<=y1;
     const hitSeg=(A,B)=>{   // Strecke schneidet oder liegt im Rahmen (Liang-Barsky)
@@ -347,8 +415,19 @@ export function mountViewport(el){
       }
       return true;
     };
-    const sm=state.sel,cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f,Pv=em.v.map(P);
-    if(!b.add) cur.clear();
+    if(state.mode!=='edit'||!active){   // Objektmodus: Objekte, die den Rahmen berühren
+      const hits=objs.filter(pickable).filter(o=>{
+        o.mesh.updateMatrixWorld(); const Pv=o.em.v.map(v=>P(o.mesh,v));
+        return Pv.some(inside)||o.em.edges.some(([a,c])=>hitSeg(Pv[a],Pv[c]));
+      });
+      if(!b.add) objs.forEach(o=>{o.sel=false;});
+      hits.forEach(o=>{o.sel=true;});
+      if(hits.length) activate(hits[hits.length-1]);
+      syncList(); return;
+    }
+    obj.updateMatrixWorld();
+    const sm=state.sel,cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f,Pv=em.v.map(v=>P(obj,v));
+    if(!b.add){cur.clear(); act.v=act.e=act.f=null;}
     if(sm==='vertex') Pv.forEach((p,i)=>{if(inside(p)) cur.add(i);});
     else if(sm==='edge') em.edges.forEach(([a,c])=>{if(hitSeg(Pv[a],Pv[c])) cur.add(key(a,c));});
     else em.f.forEach((f,i)=>{
@@ -370,7 +449,7 @@ export function mountViewport(el){
       if(h){startDrag(e,h); return;}
     }
     if(state.tool==='slide'&&state.mode==='edit'&&active&&S.v.size){startSlide(e); return;}
-    if(state.box&&state.mode==='edit'&&active) startBox(e);
+    if(state.box) startBox(e);   // Rahmenauswahl in beiden Modi; Ansicht (Drehen/Verschieben) ist währenddessen gesperrt
   });
   dom.addEventListener('pointermove',e=>{
     if(!drag){ if(sl) moveSlide(e); else if(bx) moveBox(e); return; }
@@ -382,7 +461,7 @@ export function mountViewport(el){
     if(sl&&endSlide()){down=null; return;}
     if(bx&&endBox()){down=null; return;}
     const d=down; down=null;
-    if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<6&&performance.now()-d.t<400) selStep(()=>click(e));
+    if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<tapPx&&performance.now()-d.t<tapMs) selStep(()=>click(e));
   });
   function click(e){
     const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -392,8 +471,7 @@ export function mountViewport(el){
       const list=objs.filter(pickable).map(o=>o.mesh);
       list.forEach(m=>m.updateMatrixWorld());
       const hit=rc.intersectObjects(list,false)[0];
-      if(hit){activate(hit.object.userData.rec); set({selObj:true});}
-      else if(!add) set({selObj:false});
+      pickObj(hit?hit.object.userData.rec:null,add);
       return;
     }
     obj.updateMatrixWorld();
@@ -414,14 +492,21 @@ export function mountViewport(el){
         if(md<th) hit=cand.filter(o=>o.d<=md+2).sort((p,q)=>p.z-q.z)[0].h;
       }
     }
-    const cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f;
-    if(hit===null){ if(!add) cur.clear(); }
-    else if(add){ cur.has(hit)?cur.delete(hit):cur.add(hit); }
-    else{ cur.clear(); cur.add(hit); }
+    const kk=sm==='vertex'?'v':sm==='edge'?'e':'f',cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f;
+    if(hit===null){ if(!add){cur.clear(); act[kk]=null;} }
+    else if(add){ if(cur.has(hit)){cur.delete(hit); if(act[kk]===hit) act[kk]=null;} else {cur.add(hit); act[kk]=hit;} }
+    else{ cur.clear(); cur.add(hit); act[kk]=hit; }
     set({tick:performance.now()});
   }
 
   // Aktionen
+  actions.setMode=m=>{
+    if(m==='edit'){
+      if(!active) return;
+      if(!active.sel) objs.forEach(o=>{o.sel=o===active;});   // Bearbeiten wirkt auf das aktive Objekt
+      set({mode:'edit'}); syncList();
+    }else set({mode:'object'});
+  };
   const doDelete=kind=>{
     if(state.mode!=='edit'||!active) return;
     const n=kind==='vert'?S.v.size:kind==='edge'?S.e.size:S.f.size;
@@ -464,8 +549,15 @@ export function mountViewport(el){
   };
   actions.moveBy=(axis,t)=>{   // Verschieben um einen Betrag (Meter) entlang einer Weltachse
     if(!state.median||!Number.isFinite(t)||Math.abs(t)<1e-9) return;
-    const r=active,a=AX[axis],idx=state.mode==='edit'?[...S.v]:null;
-    shift(r,idx,a,t); history.push({undo:()=>shift(r,idx,a,-t),redo:()=>shift(r,idx,a,t)});
+    const a=AX[axis];
+    if(state.mode==='edit'){
+      const r=active,idx=[...S.v];
+      shift(r,idx,a,t); history.push({undo:()=>shift(r,idx,a,-t),redo:()=>shift(r,idx,a,t)});
+    }else{
+      const rs=selRecs();
+      rs.forEach(r=>shift(r,null,a,t));
+      history.push({undo:()=>rs.forEach(r=>shift(r,null,a,-t)),redo:()=>rs.forEach(r=>shift(r,null,a,t))});
+    }
   };
   actions.duplicate=()=>{   // Umschalt+D: Auswahl kopieren (Punkte, Kanten dazwischen, vollständig gewählte Flächen); Kopie wird gewählt
     if(state.mode!=='edit'||!active||!S.v.size) return;
@@ -475,29 +567,30 @@ export function mountViewport(el){
       const ne=[],nf=[];
       oldE.forEach(([a,b])=>{if(map.has(a)&&map.has(b)){const x=map.get(a),y=map.get(b); em.e.push([Math.min(x,y),Math.max(x,y)]); ne.push(key(x,y));}});
       oldF.forEach(f=>{if(f.every(j=>map.has(j))){nf.push(em.f.length); em.f.push(f.map(j=>map.get(j)));}});
-      S.v=new Set(map.values()); S.e=new Set(ne); S.f=new Set(nf);
+      S.v=new Set(map.values()); S.e=new Set(ne); S.f=new Set(nf); act.v=act.e=act.f=null;
     },true);
     set({tool:'move'});
   };
   actions.extrude=()=>{if(recordOp(extrude)) set({tool:'move'});};
   actions.subdivide=()=>{recordOp(subdivide);};
   actions.deselect=()=>selStep(()=>{
-    if(state.mode==='edit') clearSel(); else set({selObj:false});
-    set({tick:performance.now()});
+    if(state.mode==='edit'){clearSel(); set({tick:performance.now()});}
+    else{objs.forEach(o=>{o.sel=false;}); syncList();}
   });
-  actions.addObject=kind=>{   // Hinzufügen im Objektmodus: Ebene, Kreis, Würfel (am Ursprung, wie Blenders 3D-Cursor)
+  actions.addObject=kind=>{   // Hinzufügen im Objektmodus: Ebene, Kreis, Würfel (am Ursprung, wie Blenders 3D-Cursor); das neue Objekt ist gewählt
     if(state.mode==='edit'||!PRIM[kind]) return;
     const sb=selSnap(),r=makeObject('o.'+kind,PRIM[kind](),new THREE.Vector3(0,PRIM_Y[kind],0));
-    attach(r); activate(r); set({selObj:true});
+    objs.forEach(o=>{o.sel=false;}); r.sel=true; attach(r); activate(r); syncList();
     const sa=selSnap();
     history.push({undo:()=>{detach(r); applySel(sb);},redo:()=>{attach(r); applySel(sa);}});
   };
-  actions.deleteObject=()=>{   // Entf im Objektmodus: gewähltes Objekt löschen (Undo bringt es zurück)
-    if(state.mode==='edit'||!active||!state.selObj) return;
-    const r=active,sb=selSnap();
-    detach(r); set({selObj:false});
+  actions.deleteObject=()=>{   // Entf im Objektmodus: alle gewählten Objekte löschen (Undo bringt sie zurück)
+    if(state.mode==='edit') return;
+    const rs=selRecs(); if(!rs.length) return;
+    const sb=selSnap();
+    rs.forEach(detach); objs.forEach(o=>{o.sel=false;}); syncList();
     const sa=selSnap();
-    history.push({undo:()=>{attach(r); applySel(sb);},redo:()=>{detach(r); applySel(sa);}});
+    history.push({undo:()=>{rs.forEach(attach); applySel(sb);},redo:()=>{rs.forEach(detach); applySel(sa);}});
   };
   actions.renameObject=(id,name)=>{
     const r=objs.find(x=>x.id===id); if(!r) return;
@@ -505,22 +598,22 @@ export function mountViewport(el){
     r.label=nv; syncList();
     history.push({undo:()=>{r.label=old; syncList();},redo:()=>{r.label=nv; syncList();}});
   };
-  actions.assignLayer=lid=>{   // gewähltes Objekt einer Ebene zuordnen
-    if(state.mode==='edit'||!active||!state.selObj||active.layer===lid) return;
-    const r=active,old=r.layer,chg=l=>{r.layer=l; syncList(); set({tick:performance.now()});};
-    chg(lid); history.push({undo:()=>chg(old),redo:()=>chg(lid)});
+  actions.moveToLayer=(ids,lid)=>{   // Objekte in eine Ebene fallen lassen (lid = null: ohne Ebene)
+    const rs=objs.filter(o=>ids.includes(o.id)&&o.layer!==lid); if(!rs.length) return;
+    const old=rs.map(r=>r.layer),chg=ls=>{rs.forEach((r,i)=>{r.layer=ls[i];}); syncList();};
+    chg(rs.map(()=>lid)); history.push({undo:()=>chg(old),redo:()=>chg(rs.map(()=>lid))});
   };
   actions.moveObjectsLayer=(from,to)=>{objs.forEach(o=>{if(o.layer===from) o.layer=to;}); syncList();};
-  actions.selectObject=id=>{
+  actions.selectObject=(id,add)=>{
     if(state.mode==='edit') return;
     const r=objs.find(x=>x.id===id); if(!r||!pickable(r)) return;
-    selStep(()=>{activate(r); set({selObj:true});});
+    selStep(()=>pickObj(r,add));
   };
   actions.objToggle=(id,p)=>{
     const r=objs.find(x=>x.id===id); if(!r) return;
     r[p]=!r[p];
-    if(r===active&&(!r.visible||r.locked)&&state.mode!=='edit') set({selObj:false});
-    syncList(); set({tick:performance.now()});
+    if(!r.visible||r.locked) r.sel=false;
+    syncList();
   };
 
   // Referenzbild (Datei → Bild laden): liegt auf der Bodenebene (Blender XY), z. B. als Vorlage für Grundrisse
@@ -604,7 +697,26 @@ export function mountViewport(el){
   };
   on(applyView); applyView();
 
-  const resize=()=>{const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false); persp.aspect=w/h; persp.updateProjectionMatrix(); setOrthoFrustum();};
+  function outlinePass(){   // Umriss der gewählten Objekte (nur im Objektmodus)
+    if(state.mode==='edit') return;
+    const sr=selRecs().filter(o=>o.mesh.visible); if(!sr.length) return;
+    const saved=objs.map(o=>o.mesh.material);
+    objs.forEach(o=>{o.mesh.material=o.sel?(o===active?mGreen:mRed):mBlack;});
+    const bgSave=scene.background; scene.background=null;
+    renderer.shadowMap.autoUpdate=false;
+    renderer.setRenderTarget(rt); renderer.clear();
+    cam.layers.set(1); renderer.render(scene,cam); cam.layers.set(0);
+    renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate=true; scene.background=bgSave;
+    objs.forEach((o,i)=>{o.mesh.material=saved[i];});
+    renderer.autoClear=false; renderer.render(quadScene,quadCam); renderer.autoClear=true;
+  }
+  const resize=()=>{
+    const w=el.clientWidth,h=el.clientHeight; renderer.setSize(w,h,false);
+    persp.aspect=w/h; persp.updateProjectionMatrix(); setOrthoFrustum();
+    const s=renderer.getDrawingBufferSize(new THREE.Vector2());
+    rt.setSize(s.x,s.y); quadMat.uniforms.px.value.set(1/s.x,1/s.y);
+    lmat.resolution.copy(s); glmat.resolution.copy(s);
+  };
   new ResizeObserver(resize).observe(el); resize();
   renderer.setAnimationLoop(()=>{
     controls.update();
@@ -612,6 +724,7 @@ export function mountViewport(el){
     lastQ.copy(cam.quaternion);
     if(gzA) gzA.scale.setScalar(cam.isOrthographicCamera?oh/cam.zoom*.3:cam.position.distanceTo(gzA.position)*.11);
     renderer.render(scene,cam);
+    outlinePass();
     vc.update();
   });
 }
