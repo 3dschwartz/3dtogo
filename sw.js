@@ -1,8 +1,46 @@
-const V='3dtogo-v15';
-const FILES=['./','index.html','manifest.webmanifest','css/theme.css','css/layout.css',
-'js/main.js','js/core/state.js','js/core/i18n.js','js/core/editmesh.js','js/core/keys.js','js/core/meshops.js','js/core/layers.js','js/core/primitives.js','js/core/side.js','js/core/nozoom.js','js/core/commands.js','js/lang/de.js','js/lang/en.js',
-'js/ui/header.js','js/ui/toolbar.js','js/ui/outliner.js','js/ui/properties.js','js/ui/bottombar.js','js/ui/viewport.js','js/ui/shading.js','js/ui/sidetab.js','js/ui/viewcube.js',
-'lib/three/three.module.js','lib/three/three.core.js','lib/three/addons/controls/OrbitControls.js','lib/three/addons/lines/LineSegments2.js','lib/three/addons/lines/LineSegmentsGeometry.js','lib/three/addons/lines/LineMaterial.js'];
+const V='3dtogo-v16';
+const FILES=['./',
+'css/layout.css',
+'css/theme.css',
+'index.html',
+'js/core/commands.js',
+'js/core/editmesh.js',
+'js/core/i18n.js',
+'js/core/keys.js',
+'js/core/layers.js',
+'js/core/meshops.js',
+'js/core/nozoom.js',
+'js/core/primitives.js',
+'js/core/project.js',
+'js/core/side.js',
+'js/core/state.js',
+'js/lang/de.js',
+'js/lang/en.js',
+'js/main.js',
+'js/ui/bottombar.js',
+'js/ui/header.js',
+'js/ui/outliner.js',
+'js/ui/properties.js',
+'js/ui/shading.js',
+'js/ui/sidetab.js',
+'js/ui/toolbar.js',
+'js/ui/transform.js',
+'js/ui/viewcube.js',
+'js/ui/viewport.js',
+'lib/three/addons/controls/OrbitControls.js',
+'lib/three/addons/lines/LineMaterial.js',
+'lib/three/addons/lines/LineSegments2.js',
+'lib/three/addons/lines/LineSegmentsGeometry.js',
+'lib/three/three.core.js',
+'lib/three/three.module.js',
+'manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V).map(n=>caches.delete(n)))));self.clients.claim();});
-self.addEventListener('fetch',e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});
+// Netzwerk zuerst: online kommt immer die neueste Version, offline wird aus dem Cache geladen
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET'||!e.request.url.startsWith(self.location.origin)) return;
+  e.respondWith(fetch(e.request.url,{cache:'no-cache'}).then(r=>{
+    if(r.ok){const c=r.clone(); caches.open(V).then(x=>x.put(e.request,c));}
+    return r;
+  }).catch(()=>caches.match(e.request)));
+});

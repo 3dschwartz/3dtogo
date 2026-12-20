@@ -7,6 +7,7 @@ import {mountOutliner} from './ui/outliner.js';
 import {mountProperties} from './ui/properties.js';
 import {mountBottomBar} from './ui/bottombar.js';
 import {mountSideTab} from './ui/sidetab.js';
+import {mountTransform} from './ui/transform.js';
 
 const $=id=>document.getElementById(id);
 mountViewport($('viewport'));   // zuerst: berechnet Auswahlzähler und Mittelpunkt für die untere Leiste
@@ -15,6 +16,7 @@ mountToolbar($('toolbar'));
 mountOutliner($('outliner'));
 mountProperties($('properties'));
 mountSideTab($('main'));
+mountTransform($('transform'));
 mountBottomBar($('statusbar'));
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

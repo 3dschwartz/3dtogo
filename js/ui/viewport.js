@@ -8,7 +8,7 @@ import {key} from '../core/editmesh.js';
 import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
-import {extrude,subdivide} from '../core/meshops.js';
+import {extrude,subdivide,connect} from '../core/meshops.js';
 import {effVis,effLock} from '../core/layers.js';
 
 // Farben nach Blender-Vorgabe: Elemente orange, aktives Element weiß; Objektumriss dunkelorange, aktives Objekt hellorange
@@ -253,6 +253,14 @@ export function mountViewport(el){
     if(has&&(tool==='move'||tool==='rotate'||tool==='scale')){
       gzA=tool==='move'?gzM:tool==='rotate'?gzR:gzS; gzA.visible=true; gzA.position.copy(pivot);
     }
+    let dm=null;   // Abmessungen der Auswahl (Blender-Achsen X, Y = Three Z, Z = Three Y)
+    if(has){
+      const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+      const grow=(r,idx)=>idx.forEach(i=>{const p=r.em.v[i],o=r.mesh.position; for(let k=0;k<3;k++){const x=p[k]+o.getComponent(k); if(x<mn[k]) mn[k]=x; if(x>mx[k]) mx[k]=x;}});
+      if(edit) grow(active,[...S.v]); else sr.forEach(o=>grow(o,o.em.v.map((_,i)=>i)));
+      dm=[mx[0]-mn[0],mx[2]-mn[2],mx[1]-mn[1]];
+    }
+    state.dims=dm;
     state.median=has?toB(pivot.toArray()):null;   // Blender-Koordinaten
   }
   on(sync); sync();
@@ -334,13 +342,24 @@ export function mountViewport(el){
     const rr=dom.getBoundingClientRect(),q=c.clone().project(cam);
     return Math.atan2(-(y-rr.top-(1-q.y)/2*rr.height),x-rr.left-(q.x+1)/2*rr.width);
   };
+  const getTargets=()=>(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
+    .map(t=>({r:t.r,idx:t.idx,p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
+  // Wendet eine Transformation auf die Ziele an: Verschieben (a,t) oder xf (Drehen/Skalieren um den Drehpunkt c)
+  function applyTargets(ts,c,edit,xf,a,t){
+    const V3=THREE.Vector3;
+    ts.forEach(q=>{
+      const pv=edit?c.clone().sub(q.p):new V3();   // Drehpunkt für die Punkte (Objektkoordinaten)
+      if(!edit) q.r.mesh.position.copy(xf?c.clone().add(xf(q.p.clone().sub(c))):q.p.clone().addScaledVector(a,t));
+      if(xf) q.idx.forEach((i,k)=>{q.r.em.v[i]=xf(new V3(...q.v[k]).sub(pv)).add(pv).toArray();});
+      else if(edit) q.idx.forEach((i,k)=>{q.r.em.v[i]=q.v[k].map((x,j)=>x+a.getComponent(j)*t);});
+      if(xf||edit) rebuildGeo(q.r);
+    });
+    set({tick:performance.now()});
+  }
   function startDrag(e,h){
     down=null; controls.enabled=false; dom.setPointerCapture(e.pointerId);
-    const tool=state.tool,edit=state.mode==='edit';
-    const ts=(edit?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
-      .map(t=>({r:t.r,idx:t.idx,p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
-    drag={tool,edit,axis:h.object.userData.axis,ts,x:e.clientX,y:e.clientY,total:0,c:gzA.position.clone(),L:gzA.scale.x,acc:0,last:0};
-    if(tool==='rotate') drag.last=ang(drag.c,e.clientX,e.clientY);
+    drag={tool:state.tool,edit:state.mode==='edit',axis:h.object.userData.axis,ts:getTargets(),x:e.clientX,y:e.clientY,total:0,c:gzA.position.clone(),L:gzA.scale.x,acc:0,last:0};
+    if(drag.tool==='rotate') drag.last=ang(drag.c,e.clientX,e.clientY);
   }
   function doDrag(e){
     const d=drag,rr=dom.getBoundingClientRect(),V3=THREE.Vector3;
@@ -364,14 +383,7 @@ export function mountViewport(el){
       }
       d.total=f-1; xf=v=>{if(ax) v.addScaledVector(ax,ax.dot(v)*(f-1)); else v.multiplyScalar(f); return v;};
     }
-    d.ts.forEach(c=>{
-      const pv=d.edit?d.c.clone().sub(c.p):new V3();   // Drehpunkt für die Punkte (Objektkoordinaten)
-      if(!d.edit) c.r.mesh.position.copy(xf?d.c.clone().add(xf(c.p.clone().sub(d.c))):c.p.clone().addScaledVector(a,t));
-      if(xf) c.idx.forEach((i,k)=>{c.r.em.v[i]=xf(new V3(...c.v[k]).sub(pv)).add(pv).toArray();});
-      else if(d.edit) c.idx.forEach((i,k)=>{c.r.em.v[i]=c.v[k].map((x,j)=>x+a.getComponent(j)*t);});
-      if(xf||d.edit) rebuildGeo(c.r);
-    });
-    set({tick:performance.now()});
+    applyTargets(d.ts,d.c,d.edit,xf,a,t);
   }
   const endDrag=()=>{
     if(!drag) return;
@@ -386,7 +398,7 @@ export function mountViewport(el){
   let down=null,bx=null;
   const boxEl=document.createElement('div'); boxEl.className='boxsel'; boxEl.hidden=true; el.appendChild(boxEl);
   function startBox(e){
-    controls.enabled=false; dom.setPointerCapture(e.pointerId);
+    dom.setPointerCapture(e.pointerId);
     const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
     bx={x0:x,y0:y,x1:x,y1:y,add:e.shiftKey||e.ctrlKey||e.metaKey||state.add};
   }
@@ -439,6 +451,7 @@ export function mountViewport(el){
   }
 
   dom.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary&&bx){bx=null; boxEl.hidden=true;}   // zweiter Finger: Rahmen abbrechen, Zoomen/Verschieben mit zwei Fingern
     down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
     if(!down) return;
     if(gzA){
@@ -449,7 +462,7 @@ export function mountViewport(el){
       if(h){startDrag(e,h); return;}
     }
     if(state.tool==='slide'&&state.mode==='edit'&&active&&S.v.size){startSlide(e); return;}
-    if(state.box) startBox(e);   // Rahmenauswahl in beiden Modi; Ansicht (Drehen/Verschieben) ist währenddessen gesperrt
+    if(state.tool==='select') startBox(e);   // Zaunselect: Ziehen zeichnet den Rahmen (die Drehung der Ansicht ist in diesem Werkzeug gesperrt)
   });
   dom.addEventListener('pointermove',e=>{
     if(!drag){ if(sl) moveSlide(e); else if(bx) moveBox(e); return; }
@@ -572,7 +585,29 @@ export function mountViewport(el){
     set({tool:'move'});
   };
   actions.extrude=()=>{if(recordOp(extrude)) set({tool:'move'});};
+  actions.connect=()=>{recordOp(connect);};
   actions.subdivide=()=>{recordOp(subdivide);};
+  // Zahleneingabe (Transformieren-Panel): relativ drehen/skalieren, Abmessungen setzen; Drehpunkt = Mittelpunkt der Auswahl
+  const xfAct=xf=>{
+    if(!state.median) return;
+    const edit=state.mode==='edit',ts=getTargets();
+    applyTargets(ts,edit?centerW():centerObjs(selRecs()),edit,xf,null,0);
+    const after=ts.map(c=>({p:c.r.mesh.position.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v))});
+  };
+  actions.rotateBy=(axis,deg)=>{
+    if(!Number.isFinite(deg)||Math.abs(deg)<1e-9) return;
+    const q=new THREE.Quaternion().setFromAxisAngle(AX[axis],deg*Math.PI/180); xfAct(v=>v.applyQuaternion(q));
+  };
+  actions.scaleBy=(axis,f)=>{
+    if(!Number.isFinite(f)||f<=0||Math.abs(f-1)<1e-9) return;
+    const ax=AX[axis]; xfAct(v=>{v.addScaledVector(ax,ax.dot(v)*(f-1)); return v;});
+  };
+  actions.setDimension=(axis,val)=>{
+    const d=state.dims&&state.dims[axis];
+    if(!d||d<1e-9||!(val>0)) return;
+    actions.scaleBy(axis,val/d);
+  };
   actions.deselect=()=>selStep(()=>{
     if(state.mode==='edit'){clearSel(); set({tick:performance.now()});}
     else{objs.forEach(o=>{o.sel=false;}); syncList();}
@@ -690,10 +725,10 @@ export function mountViewport(el){
   }
   const vc=mountViewCube(el,()=>cam,{view:viewTo,toggleProj:()=>setOrtho(!state.ortho)});
   const applyView=()=>{
-    const lk=state.ortho&&state.viewLock;
-    controls.enableRotate=!lk;
-    controls.mouseButtons.LEFT=lk?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
-    controls.touches.ONE=lk?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
+    const lk=state.ortho&&state.viewLock,bt=state.tool==='select';   // Rahmenauswahl: ein Finger/linke Maustaste zeichnet nur den Rahmen
+    controls.enableRotate=!(lk||bt);
+    controls.mouseButtons.LEFT=bt?null:lk?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
+    controls.touches.ONE=bt?null:lk?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
   };
   on(applyView); applyView();
 

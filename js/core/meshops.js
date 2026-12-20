@@ -72,3 +72,21 @@ export function subdivide(em,S){
   em.f=nf; em.e=ne;
   return {v:selV,e:selE,f:selF};
 }
+
+// Punkte verbinden (Blender J, "Vertex Connect Path"): die gewählten Punkte werden in Auswahlreihenfolge paarweise durch eine Kante
+// verbunden, wenn sie eine Fläche teilen und noch nicht benachbart sind; die Fläche wird dabei in zwei Flächen zerschnitten.
+export function connect(em,S){
+  const order=[...S.v]; if(order.length<2) return null;
+  const have=new Set(em.e.map(eq)),newE=new Set(); let did=false;
+  for(let k=0;k<order.length-1;k++){
+    const a=order[k],b=order[k+1]; if(a===b||have.has(key(a,b))) continue;
+    const fi=em.f.findIndex(f=>{const ia=f.indexOf(a),ib=f.indexOf(b); if(ia<0||ib<0) return false; const d=Math.abs(ia-ib); return d>1&&d<f.length-1;});
+    if(fi<0) continue;
+    const f=em.f[fi],n=f.length,ia=f.indexOf(a),ib=f.indexOf(b),f1=[],f2=[];
+    for(let i=ia;;i=(i+1)%n){f1.push(f[i]); if(i===ib) break;}
+    for(let i=ib;;i=(i+1)%n){f2.push(f[i]); if(i===ia) break;}
+    em.f[fi]=f1; em.f.push(f2); em.e.push([Math.min(a,b),Math.max(a,b)]);
+    have.add(key(a,b)); newE.add(key(a,b)); did=true;
+  }
+  return did?{v:new Set(S.v),e:new Set([...S.e,...newE]),f:new Set(S.f)}:null;
+}

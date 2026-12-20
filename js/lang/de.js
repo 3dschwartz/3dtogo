@@ -2,7 +2,7 @@ export const de={
 'menu.file':'Datei','menu.edit':'Bearbeiten','menu.view':'Ansicht','menu.add':'Hinzufügen',
 'mode':'Modus','mode.object':'Objektmodus','mode.edit':'Bearbeitungsmodus',
 'sel.vertex':'Punkt','sel.edge':'Kante','sel.face':'Fläche','sel.add':'Auswahl erweitern',
-'tool.select':'Auswählen','tool.move':'Verschieben','tool.rotate':'Drehen','tool.scale':'Skalieren',
+'tool.select':'Rahmenauswahl (Zaunselect)','tool.move':'Verschieben','tool.rotate':'Drehen','tool.scale':'Skalieren',
 'shade.wire':'Drahtmodell','shade.solid':'Solid-Ansicht','shade.material':'Material-Vorschau','shade.licht':'Mit Lichtquelle',
 'panel.layers':'Ebenen','panel.material':'Material','mat.color':'Farbe','mat.opacity':'Transparenz','mat.gloss':'Glanz',
 'hdr.voice':'Spracheingabe','hdr.ai':'KI','hdr.side':'Seitenleiste','hdr.lang':'Sprache',
@@ -19,5 +19,6 @@ export const de={
 'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus',
 'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte',
 'l.scene':'Szene','l.new':'Ebene','out.add':'Ebene hinzufügen','out.rename':'Umbenennen (auch Doppeltipp auf den Namen)','out.delete':'Löschen','out.assign':'Gewähltes Objekt in diese Ebene',
-'out.grab':'Anpacken und in eine Ebene fallen lassen'
+'out.grab':'Anpacken und in eine Ebene fallen lassen',
+'tool.view':'Ansicht drehen (Tippen wählt)','act.connect':'Punkte verbinden / Fläche zerschneiden (J)','tf.title':'Transformieren','tf.move':'Verschieben um (m)','tf.pos':'Position (m)','tf.rot':'Drehen um (°)','tf.scale':'Skalieren (Faktor)','tf.dim':'Abmessungen (m)','out.empty':'Keine Ebenen. ＋ legt eine an, danach Objekte am ▣ hineinziehen.'
 };

@@ -3,6 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
+const VERSION='v16';
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
 export function mountHeader(el){
@@ -10,13 +11,13 @@ export function mountHeader(el){
   fileInput.onchange=()=>{actions.loadImage?.(fileInput.files[0]); fileInput.value='';};
   const draw=()=>{
     const e=state.mode==='edit';
-    el.innerHTML=`<span class="brand">3dtogo</span>`+
+    el.innerHTML=`<span class="brand">3dtogo</span><span class="ver">${VERSION}</span>`+
       `<span class="relwrap"><button class="flat" data-a="file">${t('menu.file')}</button>${state.fmenu?'<div class="delmenu fmenu" role="menu"><button class="flat" data-f="img">'+t('file.img')+'</button>'+(state.image?'<button class="flat" data-f="imgrm">'+t('file.imgrm')+'</button>':'')+'</div>':''}</span>`+
       ['edit','view'].map(k=>`<button class="flat">${t('menu.'+k)}</button>`).join('')+
       `<span class="relwrap"><button class="flat" data-a="addm">${t('menu.add')}</button>${state.amenu?'<div class="delmenu fmenu" role="menu">'+['plane','circle','cube'].map(k=>`<button class="flat" data-o="${k}"${e?' disabled':''}>${t('o.'+k)}</button>`).join('')+'</div>':''}</span>`+
       `<select id="mode" aria-label="${t('mode')}"><option value="object"${e?'':' selected'}>${t('mode.object')}</option><option value="edit"${e?' selected':''}>${t('mode.edit')}</option></select>`+
       (e?Object.keys(G).map((k,i)=>`<button data-s="${k}" class="${state.sel===k?'active':''}" title="${t('sel.'+k)} (${i+1})">${G[k]}</button>`).join(''):'')+
-      `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button><button data-a="box" class="${state.box?'active':''}" title="${t('sel.box')} (B)">⬚</button>`+
+      `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button><button data-a="box" class="${state.tool==='select'?'active':''}" title="${t('sel.box')} (B)">⬚</button>`+
       (e?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><span class="relwrap"><button class="flat" data-a="del" title="${t('act.delete')}">🗑</button>${state.menu?'<div class="delmenu" role="menu">'+DEL.map(k=>`<button class="flat" data-d="${k}">${t('del.'+k)}</button>`).join('')+'</div>':''}</span>`
         :(state.selObj?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><button class="flat" data-a="odel" title="${t('out.delete')}">🗑</button>`:''))+
       `<span class="spacer"></span>`+shadingHtml()+
@@ -39,7 +40,7 @@ export function mountHeader(el){
     else if(d.g==='grid') set({grid:!state.grid});
     else if(d.s) set({sel:d.s});
     else if(d.a==='add') set({add:!state.add});
-    else if(d.a==='box') set({box:!state.box});
+    else if(d.a==='box') set({tool:state.tool==='select'?'view':'select'});
     else if(d.a==='lang') set({lang:state.lang==='de'?'en':'de'});
     else if(d.a==='desel') actions.deselect?.();
     else if(d.a==='odel') actions.deleteObject?.();

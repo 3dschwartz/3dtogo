@@ -7,7 +7,8 @@ addEventListener('keydown',e=>{
   else if(mod&&k==='y'){e.preventDefault();actions.redo?.();}
   else if(state.mode==='edit'&&e.altKey&&e.code==='KeyA'){e.preventDefault();actions.deselect?.();}
   else if(state.mode==='edit'&&e.shiftKey&&k==='d'){e.preventDefault();actions.duplicate?.();}
-  else if(state.mode==='edit'&&k==='b') set({box:!state.box});
+  else if(k==='b') set({tool:state.tool==='select'?'view':'select'});
+  else if(state.mode==='edit'&&k==='j') actions.connect?.();
   else if(e.key==='Tab'){e.preventDefault();actions.setMode?.(state.mode==='edit'?'object':'edit');}
   else if(state.mode==='edit'&&['1','2','3'].includes(e.key)) set({sel:['vertex','edge','face'][e.key-1]});
   else if(state.mode==='edit'&&['Delete','Backspace','x'].includes(e.key)) actions.del?.();

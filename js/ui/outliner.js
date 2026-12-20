@@ -26,7 +26,7 @@ export function mountOutliner(el){
   const draw=()=>{
     el.innerHTML=`<h2>${t('panel.layers')}</h2><div class="ltools">
       <button data-a="ladd" title="${t('out.add')}">＋</button><button data-a="rename" title="${t('out.rename')}">✎</button><button data-a="del" title="${t('out.delete')}">🗑</button></div>
-      <div class="body">${tree(null,0)}${rootObjs().map(o=>objRow(o,0)).join('')}</div>`;
+      <div class="body">${L().length?'':`<div class="hint">${t('out.empty')}</div>`}${tree(null,0)}${rootObjs().map(o=>objRow(o,0)).join('')}</div>`;
     const i=el.querySelector('.rn'); if(i){i.focus(); i.select();}
   };
   const commit=inp=>{

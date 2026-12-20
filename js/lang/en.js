@@ -2,7 +2,7 @@ export const en={
 'menu.file':'File','menu.edit':'Edit','menu.view':'View','menu.add':'Add',
 'mode':'Mode','mode.object':'Object Mode','mode.edit':'Edit Mode',
 'sel.vertex':'Vertex','sel.edge':'Edge','sel.face':'Face','sel.add':'Extend selection',
-'tool.select':'Select','tool.move':'Move','tool.rotate':'Rotate','tool.scale':'Scale',
+'tool.select':'Box select','tool.move':'Move','tool.rotate':'Rotate','tool.scale':'Scale',
 'shade.wire':'Wireframe','shade.solid':'Solid','shade.material':'Material Preview','shade.licht':'Lit (Light Source)',
 'panel.layers':'Layers','panel.material':'Material','mat.color':'Color','mat.opacity':'Transparency','mat.gloss':'Gloss',
 'hdr.voice':'Voice input','hdr.ai':'AI','hdr.side':'Sidebar','hdr.lang':'Language',
@@ -19,5 +19,6 @@ export const en={
 'tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off',
 'o.plane':'Plane','o.circle':'Circle','panel.objects':'Objects',
 'l.scene':'Scene','l.new':'Layer','out.add':'Add layer','out.rename':'Rename (or double-tap the name)','out.delete':'Delete','out.assign':'Move selected object to this layer',
-'out.grab':'Grab and drop onto a layer'
+'out.grab':'Grab and drop onto a layer',
+'tool.view':'Navigate (tap to select)','act.connect':'Connect vertices / split face (J)','tf.title':'Transform','tf.move':'Move by (m)','tf.pos':'Location (m)','tf.rot':'Rotate by (°)','tf.scale':'Scale (factor)','tf.dim':'Dimensions (m)','out.empty':'No layers. ＋ adds one, then drag objects in by the ▣ handle.'
 };
