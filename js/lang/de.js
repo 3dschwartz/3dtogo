@@ -20,5 +20,5 @@ export const de={
 'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte',
 'l.scene':'Szene','l.new':'Ebene','out.add':'Ebene hinzufügen','out.rename':'Umbenennen (auch Doppeltipp auf den Namen)','out.delete':'Löschen','out.assign':'Gewähltes Objekt in diese Ebene',
 'out.grab':'Anpacken und in eine Ebene fallen lassen',
-'tool.view':'Ansicht drehen (Tippen wählt)','act.connect':'Punkte verbinden / Fläche zerschneiden (J)','tf.title':'Transformieren','tf.move':'Verschieben um (m)','tf.pos':'Position (m)','tf.rot':'Drehen um (°)','tf.scale':'Skalieren (Faktor)','tf.dim':'Abmessungen (m)','out.empty':'Keine Ebenen. ＋ legt eine an, danach Objekte am ▣ hineinziehen.'
+'tool.view':'Ansicht drehen (Tippen wählt)','act.connect':'Punkte verbinden, auch quer durch Kanten (J)','tf.title':'Transformieren','tf.move':'Verschieben um (m)','tf.pos':'Position (m)','tf.rot':'Drehen um (°)','tf.scale':'Skalieren (Faktor)','tf.dim':'Abmessungen (m)','out.empty':'Keine Ebenen. ＋ legt eine an, danach Objekte am ▣ hineinziehen.'
 };

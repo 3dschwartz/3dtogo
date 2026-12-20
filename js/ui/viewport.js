@@ -122,6 +122,9 @@ export function mountViewport(el){
   const cen=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.07),gmat(0xcccccc));
   const cenHit=new THREE.Mesh(new THREE.SphereGeometry(hr*1.6,8,8),hmat());
   tag(3,cen,cenHit); gzS.add(cen,cenHit);
+  const cenM=new THREE.Mesh(new THREE.SphereGeometry(.03,10,8),gmat(0xdddddd));
+  const cenMHit=new THREE.Mesh(new THREE.SphereGeometry(hr*1.6,8,8),hmat());
+  tag(3,cenM,cenMHit); gzM.add(cenM,cenMHit);
   let gzA=null;   // aktuell sichtbares Gizmo
 
   // Objekt-Umriss (Blender-Konvention): Silhouette der gewählten Objekte per Maske + Kantenerkennung, unabhängig von der Pixeldichte
@@ -342,6 +345,11 @@ export function mountViewport(el){
     const rr=dom.getBoundingClientRect(),q=c.clone().project(cam);
     return Math.atan2(-(y-rr.top-(1-q.y)/2*rr.height),x-rr.left-(q.x+1)/2*rr.width);
   };
+  const planeHit=(x,y,pl)=>{   // Zeigerstrahl mit einer Ebene schneiden
+    const r=dom.getBoundingClientRect();
+    rc.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),cam);
+    return rc.ray.intersectPlane(pl,new THREE.Vector3());
+  };
   const getTargets=()=>(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
     .map(t=>({r:t.r,idx:t.idx,p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
   // Wendet eine Transformation auf die Ziele an: Verschieben (a,t) oder xf (Drehen/Skalieren um den Drehpunkt c)
@@ -360,12 +368,19 @@ export function mountViewport(el){
     down=null; controls.enabled=false; dom.setPointerCapture(e.pointerId);
     drag={tool:state.tool,edit:state.mode==='edit',axis:h.object.userData.axis,ts:getTargets(),x:e.clientX,y:e.clientY,total:0,c:gzA.position.clone(),L:gzA.scale.x,acc:0,last:0};
     if(drag.tool==='rotate') drag.last=ang(drag.c,e.clientX,e.clientY);
+    if(drag.tool==='move'&&drag.axis===3){   // frei verschieben: in der Bildschirmebene (Draufsicht = XY-Ebene)
+      drag.plane=new THREE.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new THREE.Vector3()),drag.c);
+      drag.p0=planeHit(e.clientX,e.clientY,drag.plane);
+    }
   }
   function doDrag(e){
     const d=drag,rr=dom.getBoundingClientRect(),V3=THREE.Vector3;
     const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*rr.width,(1-q.y)/2*rr.height];};
     let t=0,a=null,xf=null;
-    if(d.tool==='move'){
+    if(d.tool==='move'&&d.axis===3){
+      const hit=planeHit(e.clientX,e.clientY,d.plane); if(!hit||!d.p0) return;
+      a=hit.sub(d.p0); t=1; d.total=a.length();
+    }else if(d.tool==='move'){
       a=AX[d.axis]; const s0=P(d.c),s1=P(d.c.clone().add(a)),sx=s1[0]-s0[0],sy=s1[1]-s0[1];
       t=((e.clientX-d.x)*sx+(e.clientY-d.y)*sy)/((sx*sx+sy*sy)||1); d.total=t;
     }else if(d.tool==='rotate'){
@@ -458,7 +473,7 @@ export function mountViewport(el){
       const r=dom.getBoundingClientRect();
       rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
       gzA.updateMatrixWorld(true);
-      const h=rc.intersectObject(gzA,true)[0];
+      const hs=rc.intersectObject(gzA,true),h=hs.find(x=>x.object.userData.axis===3)||hs[0];   // Mitte hat Vorrang
       if(h){startDrag(e,h); return;}
     }
     if(state.tool==='slide'&&state.mode==='edit'&&active&&S.v.size){startSlide(e); return;}
@@ -585,7 +600,12 @@ export function mountViewport(el){
     set({tool:'move'});
   };
   actions.extrude=()=>{if(recordOp(extrude)) set({tool:'move'});};
-  actions.connect=()=>{recordOp(connect);};
+  actions.connect=()=>{
+    recordOp((m,s)=>{
+      cam.updateMatrixWorld(); const V3=THREE.Vector3;
+      return connect(m,s,{R:new V3().setFromMatrixColumn(cam.matrixWorld,0).toArray(),U:new V3().setFromMatrixColumn(cam.matrixWorld,1).toArray(),fwd:cam.getWorldDirection(new V3()).toArray()});
+    });
+  };
   actions.subdivide=()=>{recordOp(subdivide);};
   // Zahleneingabe (Transformieren-Panel): relativ drehen/skalieren, Abmessungen setzen; Drehpunkt = Mittelpunkt der Auswahl
   const xfAct=xf=>{

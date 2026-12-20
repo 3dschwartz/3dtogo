@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v16';
+const VERSION='v17';
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
 export function mountHeader(el){
@@ -18,8 +18,8 @@ export function mountHeader(el){
       `<select id="mode" aria-label="${t('mode')}"><option value="object"${e?'':' selected'}>${t('mode.object')}</option><option value="edit"${e?' selected':''}>${t('mode.edit')}</option></select>`+
       (e?Object.keys(G).map((k,i)=>`<button data-s="${k}" class="${state.sel===k?'active':''}" title="${t('sel.'+k)} (${i+1})">${G[k]}</button>`).join(''):'')+
       `<button data-a="add" class="${state.add?'active':''}" title="${t('sel.add')}">＋</button><button data-a="box" class="${state.tool==='select'?'active':''}" title="${t('sel.box')} (B)">⬚</button>`+
-      (e?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><span class="relwrap"><button class="flat" data-a="del" title="${t('act.delete')}">🗑</button>${state.menu?'<div class="delmenu" role="menu">'+DEL.map(k=>`<button class="flat" data-d="${k}">${t('del.'+k)}</button>`).join('')+'</div>':''}</span>`
-        :(state.selObj?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><button class="flat" data-a="odel" title="${t('out.delete')}">🗑</button>`:''))+
+      (e?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><span class="relwrap trashwrap"><button class="flat" data-a="del" title="${t('act.delete')}">🗑</button>${state.menu?'<div class="delmenu" role="menu">'+DEL.map(k=>`<button class="flat" data-d="${k}">${t('del.'+k)}</button>`).join('')+'</div>':''}</span>`
+        :(state.selObj?`<button class="flat" data-a="desel" title="${t('act.desel')}">⊘</button><button class="flat trash" data-a="odel" title="${t('out.delete')}">🗑</button>`:''))+
       `<span class="spacer"></span>`+shadingHtml()+
       `<button class="flat" title="${t('hdr.voice')}">🎤</button><button class="flat" title="${t('hdr.ai')}">KI</button>
        <button class="flat" data-a="lang" title="${t('hdr.lang')}">${state.lang==='de'?'EN':'DE'}</button>

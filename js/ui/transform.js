@@ -21,7 +21,7 @@ export function mountTransform(el){
   const build=()=>{
     el.innerHTML=`<h2 class="tfh" data-a="tf"><span>${t('tf.title')}</span><span>${open?'▾':'▴'}</span></h2><div class="body"${open?'':' hidden'}>`+
       ROWS.map(([k,lab,ph])=>`<div class="trow"><span class="lab">${t(lab)}</span><div class="x3">`+
-        ['X','Y','Z'].map((a,i)=>`<label><input type="text" inputmode="decimal" data-k="${k}" data-i="${i}" aria-label="${t(lab)} ${a}"${ph!==''?` placeholder="${ph}"`:''}><span>${a}</span></label>`).join('')+
+        ['X','Y','Z'].map((a,i)=>`<label><input type="text" inputmode="decimal" data-k="${k}" data-i="${i}" aria-label="${t(lab)} ${a}"${ph!==''?` placeholder="${ph}"`:''}><span class="ax ax${i}">${a}</span></label>`).join('')+
       `</div></div>`).join('')+`</div>`;
     upd(true);
   };

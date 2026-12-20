@@ -73,20 +73,73 @@ export function subdivide(em,S){
   return {v:selV,e:selE,f:selF};
 }
 
-// Punkte verbinden (Blender J, "Vertex Connect Path"): die gewählten Punkte werden in Auswahlreihenfolge paarweise durch eine Kante
-// verbunden, wenn sie eine Fläche teilen und noch nicht benachbart sind; die Fläche wird dabei in zwei Flächen zerschnitten.
-export function connect(em,S){
-  const order=[...S.v]; if(order.length<2) return null;
-  const have=new Set(em.e.map(eq)),newE=new Set(); let did=false;
-  for(let k=0;k<order.length-1;k++){
-    const a=order[k],b=order[k+1]; if(a===b||have.has(key(a,b))) continue;
-    const fi=em.f.findIndex(f=>{const ia=f.indexOf(a),ib=f.indexOf(b); if(ia<0||ib<0) return false; const d=Math.abs(ia-ib); return d>1&&d<f.length-1;});
-    if(fi<0) continue;
-    const f=em.f[fi],n=f.length,ia=f.indexOf(a),ib=f.indexOf(b),f1=[],f2=[];
-    for(let i=ia;;i=(i+1)%n){f1.push(f[i]); if(i===ib) break;}
-    for(let i=ib;;i=(i+1)%n){f2.push(f[i]); if(i===ia) break;}
-    em.f[fi]=f1; em.f.push(f2); em.e.push([Math.min(a,b),Math.max(a,b)]);
-    have.add(key(a,b)); newE.add(key(a,b)); did=true;
+// Punkte verbinden (Blender J, "Vertex Connect Path"): die gewählten Punkte werden in Auswahlreihenfolge paarweise verbunden.
+// Teilen zwei Punkte eine Fläche, wird sie durch eine Kante zerschnitten. Sonst läuft der Schnitt gerade (in der aktuellen Ansicht)
+// quer durch die dazwischen liegenden Flächen: an jeder gekreuzten Kante entsteht ein neuer Punkt, jede Fläche wird zerschnitten.
+const sub2=(a,b)=>[a[0]-b[0],a[1]-b[1]];
+const cr=(a,b)=>a[0]*b[1]-a[1]*b[0];
+const adj=(f,x,y)=>{const d=Math.abs(f.indexOf(x)-f.indexOf(y)); return d===1||d===f.length-1;};
+function splitFace(F,E,fi,x,y,newE){
+  const f=F[fi],n=f.length,ia=f.indexOf(x),ib=f.indexOf(y),f1=[],f2=[];
+  for(let i=ia;;i=(i+1)%n){f1.push(f[i]); if(i===ib) break;}
+  for(let i=ib;;i=(i+1)%n){f2.push(f[i]); if(i===ia) break;}
+  F[fi]=f1; F.push(f2); E.push([Math.min(x,y),Math.max(x,y)]); newE.add(key(x,y));
+}
+// view: {R,U,fwd} = Bildschirm-rechts, Bildschirm-oben und Blickrichtung (Objektkoordinaten); nur der Kamera zugewandte Flächen zählen
+function cutPath(em,a,b,view,newV,newE){
+  const V=em.v.map(p=>[...p]),F=em.f.map(f=>[...f]),E=em.e.map(x=>[...x]),tmpV=[],tmpE=new Set();
+  const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+  const P=i=>[dot(V[i],view.R),dot(V[i],view.U)];
+  const front=f=>{
+    const n=[0,0,0];
+    f.forEach((p,i)=>{const A=V[p],B=V[f[(i+1)%f.length]]; n[0]+=(A[1]-B[1])*(A[2]+B[2]); n[1]+=(A[2]-B[2])*(A[0]+B[0]); n[2]+=(A[0]-B[0])*(A[1]+B[1]);});
+    return dot(n,view.fwd)<0;
+  };
+  const TAU=2*Math.PI,ang=v=>Math.atan2(v[1],v[0]),md=x=>((x%TAU)+TAU)%TAU;
+  let cur=a;
+  for(let guard=0;cur!==b&&guard<256;guard++){
+    const pc=P(cur),d=sub2(P(b),pc);
+    let fi=-1;   // Fläche, in deren Winkel bei cur die Richtung zu b liegt
+    for(let i=0;i<F.length&&fi<0;i++){
+      const f=F[i],ic=f.indexOf(cur); if(ic<0||!front(f)) continue;
+      const n=f.length,dn=sub2(P(f[(ic+1)%n]),pc),dp=sub2(P(f[(ic+n-1)%n]),pc);
+      const inter=md(ang(dp)-ang(dn)),rel=md(ang(d)-ang(dn));
+      if(rel>1e-9&&rel<inter-1e-9) fi=i;
+    }
+    if(fi<0) return false;
+    const f=F[fi];
+    if(f.includes(b)){ if(!adj(f,cur,b)) splitFace(F,E,fi,cur,b,tmpE); cur=b; break; }
+    let best=null;   // Austrittskante: erster Schnitt des Strahls mit einer Kante, die cur nicht berührt
+    for(let i=0;i<f.length;i++){
+      const p=f[i],q=f[(i+1)%f.length]; if(p===cur||q===cur) continue;
+      const pp=P(p),eq=sub2(P(q),pp),den=cr(d,eq); if(Math.abs(den)<1e-12) continue;
+      const pq=sub2(pp,pc),t=cr(pq,eq)/den,s=cr(pq,d)/den;
+      if(t>1e-9&&s>=-1e-9&&s<=1+1e-9&&(!best||t<best.t)) best={p,q,s,t};
+    }
+    if(!best) return false;
+    let w;
+    if(best.s<1e-6) w=best.p; else if(best.s>1-1e-6) w=best.q;
+    else{
+      w=V.length; V.push(V[best.p].map((x,k)=>x+(V[best.q][k]-x)*best.s)); tmpV.push(w);
+      F.forEach(g=>{for(let i=0;i<g.length;i++){const x=g[i],y=g[(i+1)%g.length]; if((x===best.p&&y===best.q)||(x===best.q&&y===best.p)){g.splice(i+1,0,w); break;}}});
+      const k=E.findIndex(x=>(x[0]===best.p&&x[1]===best.q)||(x[0]===best.q&&x[1]===best.p));
+      if(k>=0) E.splice(k,1,[Math.min(best.p,w),Math.max(best.p,w)],[Math.min(w,best.q),Math.max(w,best.q)]);
+    }
+    if(!adj(F[fi],cur,w)) splitFace(F,E,fi,cur,w,tmpE);
+    cur=w;
   }
-  return did?{v:new Set(S.v),e:new Set([...S.e,...newE]),f:new Set(S.f)}:null;
+  if(cur!==b) return false;
+  em.set(V,F,E); tmpV.forEach(v=>newV.add(v)); tmpE.forEach(k=>newE.add(k)); return true;
+}
+export function connect(em,S,view){
+  const order=[...S.v]; if(order.length<2) return null;
+  const newV=new Set(),newE=new Set(); let did=false;
+  for(let k=0;k<order.length-1;k++){
+    const a=order[k],b=order[k+1]; if(a===b) continue;
+    if(new Set(em.e.map(eq)).has(key(a,b))) continue;
+    const fi=em.f.findIndex(f=>{const ia=f.indexOf(a),ib=f.indexOf(b); if(ia<0||ib<0) return false; const d=Math.abs(ia-ib); return d>1&&d<f.length-1;});
+    if(fi>=0){splitFace(em.f,em.e,fi,a,b,newE); did=true;}
+    else if(view&&cutPath(em,a,b,view,newV,newE)) did=true;
+  }
+  return did?{v:new Set([...S.v,...newV]),e:new Set([...S.e,...newE]),f:new Set(S.f)}:null;
 }
