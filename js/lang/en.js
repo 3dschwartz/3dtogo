@@ -15,10 +15,11 @@ export const en={
 'num.move':'Move by',
 'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom',
 'view.proj':'Toggle orthographic / perspective','view.lock':'Lock orthographic view',
-'act.desel':'Deselect all (Alt+A)','act.extrude':'Extrude','act.subdiv':'Subdivide','file.img':'Load image (JPG) …','file.imgrm':'Remove image','panel.image':'Image','img.width':'Width','img.opacity':'Opacity',
+'act.desel':'Deselect all (Alt+A)','act.extrude':'Extrude','act.subdiv':'Subdivide','file.img':'Load image (JPG) as plane …','file.imgrm':'Remove image','panel.image':'Image','img.width':'Width','img.opacity':'Opacity',
 'tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off',
 'o.plane':'Plane','o.circle':'Circle','panel.objects':'Objects',
 'l.scene':'Scene','l.new':'Layer','out.add':'Add layer','out.rename':'Rename (or double-tap the name)','out.delete':'Delete','out.assign':'Move selected object to this layer',
 'out.grab':'Grab and drop onto a layer',
-'tool.view':'Navigate (tap to select)','act.connect':'Connect vertices, also across edges (J)','tf.title':'Transform','tf.move':'Move by (m)','tf.pos':'Location (m)','tf.rot':'Rotate by (°)','tf.scale':'Scale (factor)','tf.dim':'Dimensions (m)','out.empty':'No layers. ＋ adds one, then drag objects in by the ▣ handle.'
+'tool.view':'Navigate (tap to select)','act.connect':'Connect vertices, also across edges (J)','tf.title':'Transform','tf.move':'Move by (m)','tf.pos':'Location (m)','tf.rot':'Rotate by (°)','tf.scale':'Scale (factor)','tf.dim':'Dimensions (m)','out.empty':'No layers. ＋ adds one, then drag objects in by the ▣ handle.',
+'o.image':'Image','m.new':'Material','mat.none':'No object selected','mat.new':'New material (copy)','mat.rename':'Rename','mat.image':'Image','mat.link':'Link image …','mat.unlink':'Remove link','act.odup':'Duplicate objects (Shift+D)'
 };

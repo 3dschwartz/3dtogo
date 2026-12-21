@@ -4,7 +4,7 @@ import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
 import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import {state,set,on} from '../core/state.js';
-import {key} from '../core/editmesh.js';
+import {key,EditMesh} from '../core/editmesh.js';
 import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
@@ -71,7 +71,6 @@ export function mountViewport(el){
 
   // Materialien: solid (einheitlich grau), orient (Normalen: blau = Vorderseite, rot = Rückseite, beleuchtet), je Objekt ein eigenes
   const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:THREE.DoubleSide};
-  const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});
   const orient=new THREE.MeshStandardMaterial({roughness:.7,...po});
   orient.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n    diffuseColor.rgb=gl_FrontFacing?vec3(.02,.1,.9):vec3(.8,.02,.02);');};
   orient.customProgramCacheKey=()=>'orient';
@@ -171,15 +170,33 @@ export function mountViewport(el){
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
   function syncList(){   // Objektliste für das Ebenen-Fenster; setzt auch selObj (irgendein Objekt gewählt)
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active})),
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId})),
          activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
-  function makeObject(k,emesh,pos){
-    const mat=new THREE.MeshStandardMaterial({color:0xc8c8c8,roughness:.7,...po});
-    const mesh=new THREE.Mesh(emesh.geometry(),mat);
+  // Materialien (gemeinsam nutzbar): Farbe, Transparenz, Glanz und optional ein verknüpftes Bild (einfache Auto-Projektion, kein aufwendiges Mapping).
+  // three = Material für Material-Vorschau/Licht, solid = Material für die Solid-Ansicht (Farbe und Bild, ohne Transparenz)
+  const mats=new Map(); let mid=0,mcount=-1;
+  const matOf=o=>mats.get(o.matId);
+  const syncMats=()=>set({materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,image:m.image}))});
+  function applyMat(m){
+    const t=m.three,s=m.solid,had=!!t.map;
+    t.color.set(m.color); s.color.set(m.color);
+    t.roughness=Math.min(1,Math.max(0,1-m.gloss));
+    t.opacity=1-m.transparency; t.transparent=m.transparency>.001; t.depthWrite=!t.transparent;
+    t.map=m.tex; s.map=m.tex;
+    if(had!==!!m.tex){t.needsUpdate=true; s.needsUpdate=true;}
+  }
+  function newMaterial(init={}){
+    const m={id:++mid,key:'m.new',n:mcount=mcount+1,label:null,color:'#c8c8c8',transparency:0,gloss:.3,image:null,tex:null,...init};
+    m.three=new THREE.MeshStandardMaterial({...po}); m.solid=new THREE.MeshStandardMaterial({roughness:.8,...po});
+    applyMat(m); mats.set(m.id,m); syncMats(); return m;
+  }
+  function makeObject(k,emesh,pos,matId){
+    const m=matId!=null?mats.get(matId):newMaterial();
+    const mesh=new THREE.Mesh(emesh.geometry(),m.three);
     mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos); mesh.layers.enable(1);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,mat,wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
     mesh.userData.rec=r; rebuildGeo(r); return r;
   }
   function activate(r){
@@ -244,7 +261,7 @@ export function mountViewport(el){
     objs.forEach(o=>{
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.wire.visible=sw; o.nlines.visible=nm;
-      o.mesh.material=nm?orient:(so||sw)?solid:o.mat; o.mesh.material.visible=!sw;
+      const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?mt.solid:mt.three; o.mesh.material.visible=!sw;
     });
     const sr=selRecs(),op=[],oc=[];
     if(!edit) sr.forEach(o=>{op.push(...o.mesh.position.toArray()); oc.push(...(o===active?OBJ_ACT:OBJ_SEL));});
@@ -671,33 +688,93 @@ export function mountViewport(el){
     syncList();
   };
 
-  // Referenzbild (Datei → Bild laden): liegt auf der Bodenebene (Blender XY), z. B. als Vorlage für Grundrisse
-  let bg=null;
-  const bgUpdate=()=>{
-    const im=state.image; if(!bg||!im) return;
-    bg.scale.set(im.width,im.width*im.aspect,1); bg.material.opacity=im.opacity;
+  // Objekte kopieren (Umschalt+D im Objektmodus): Kopie am selben Ort, teilt das Material, wird gewählt; danach Verschieben-Werkzeug
+  actions.duplicateObjects=()=>{
+    if(state.mode==='edit') return;
+    const rs=selRecs(); if(!rs.length) return;
+    const sb=selSnap(),used=new Set(objs.map(o=>o.label).filter(Boolean));
+    const nextLabel=l=>{
+      const base=l.replace(/\.\d{3}$/,''); let k=1;
+      while(used.has(`${base}.${String(k).padStart(3,'0')}`)) k++;
+      const nl=`${base}.${String(k).padStart(3,'0')}`; used.add(nl); return nl;
+    };
+    const cs=rs.map(r=>{
+      const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId);
+      c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
+    });
+    objs.forEach(o=>{o.sel=false;}); cs.forEach(c=>{c.sel=true; attach(c);}); activate(cs[cs.length-1]); syncList();
+    set({tool:'move'});
+    const sa=selSnap();
+    history.push({undo:()=>{cs.forEach(detach); applySel(sb);},redo:()=>{cs.forEach(attach); applySel(sa);}});
   };
-  const bgClear=()=>{if(bg){scene.remove(bg); bg.material.map.dispose(); bg.material.dispose(); bg.geometry.dispose(); bg=null;}};
-  actions.loadImage=file=>{
-    if(!file) return;
+
+  // Material zuweisen / bearbeiten (Material-Panel). Regler wirken live, der Undo-Schritt entsteht beim Loslassen.
+  actions.matSet=(id,p)=>{
+    const m=mats.get(id); if(!m) return;
+    if(!m._before) m._before={color:m.color,transparency:m.transparency,gloss:m.gloss};
+    Object.assign(m,p); applyMat(m);
+    const e=state.materials.find(x=>x.id===id); if(e) Object.assign(e,p);
+    set({tick:performance.now()});
+  };
+  actions.matCommit=id=>{
+    const m=mats.get(id); if(!m||!m._before) return;
+    const b=m._before,a={color:m.color,transparency:m.transparency,gloss:m.gloss}; m._before=null;
+    if(JSON.stringify(a)===JSON.stringify(b)) return;
+    const put=v=>{Object.assign(m,v); applyMat(m); syncMats(); set({tick:performance.now()});};
+    history.push({undo:()=>put(b),redo:()=>put(a)});
+  };
+  const matTargets=()=>{const rs=selRecs(); return rs.length?rs:(active?[active]:[]);};
+  const setMats=(rs,ids)=>{rs.forEach((r,i)=>{r.matId=ids[i];}); syncList(); set({tick:performance.now()});};
+  actions.assignMaterial=id=>{
+    const rs=matTargets(); if(!mats.has(id)||!rs.length) return;
+    const old=rs.map(r=>r.matId); if(old.every(x=>x===id)) return;
+    setMats(rs,rs.map(()=>id)); history.push({undo:()=>setMats(rs,old),redo:()=>setMats(rs,rs.map(()=>id))});
+  };
+  actions.newMaterial=()=>{   // Kopie des Materials des aktiven Objekts, den gewählten Objekten zugewiesen
+    const rs=matTargets(); if(!rs.length) return;
+    const src=matOf(active||rs[0]),old=rs.map(r=>r.matId);
+    const m=newMaterial({color:src.color,transparency:src.transparency,gloss:src.gloss,image:src.image,tex:src.tex});
+    setMats(rs,rs.map(()=>m.id)); history.push({undo:()=>setMats(rs,old),redo:()=>setMats(rs,rs.map(()=>m.id))});
+  };
+  actions.renameMaterial=(id,name)=>{
+    const m=mats.get(id); if(!m) return;
+    const old=m.label,nv=(name||'').trim()||null; if(nv===old) return;
+    const put=l=>{m.label=l; syncMats();};
+    put(nv); history.push({undo:()=>put(old),redo:()=>put(nv)});
+  };
+  const loadTexture=file=>new Promise(res=>{
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       const tex=new THREE.Texture(img); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8; tex.needsUpdate=true;
-      bgClear();
-      bg=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}));
-      bg.rotation.x=-Math.PI/2; bg.position.y=-.002; bg.renderOrder=-1; scene.add(bg);
-      set({image:{name:file.name,aspect:img.height/img.width,width:10,opacity:.7}}); bgUpdate();
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(url); res({tex,aspect:img.height/img.width,name:file.name});
     };
-    img.onerror=()=>URL.revokeObjectURL(url);
+    img.onerror=()=>{URL.revokeObjectURL(url); res(null);};
     img.src=url;
+  });
+  const setImg=(m,tex,name,color)=>{m.tex=tex; m.image=name; if(color) m.color=color; applyMat(m); syncMats(); set({tick:performance.now()});};
+  actions.linkImage=async file=>{   // Bild mit dem Material des aktiven Objekts verknüpfen (Farbe wird dabei weiß, damit das Bild nicht abgedunkelt wird)
+    if(!file||!active) return;
+    const m=matOf(active),res=await loadTexture(file); if(!res) return;
+    const old={tex:m.tex,image:m.image,color:m.color};
+    setImg(m,res.tex,res.name,'#ffffff');
+    history.push({undo:()=>setImg(m,old.tex,old.image,old.color),redo:()=>setImg(m,res.tex,res.name,'#ffffff')});
   };
-  actions.removeImage=()=>{bgClear(); set({image:null});};
-  actions.imageSet=p=>{
-    const im=state.image; if(!im) return;
-    if(Number.isFinite(p.width)&&p.width>0) im.width=p.width;
-    if(Number.isFinite(p.opacity)) im.opacity=p.opacity;
-    bgUpdate();
+  actions.unlinkImage=()=>{
+    if(!active) return;
+    const m=matOf(active); if(!m.tex) return;
+    const old={tex:m.tex,image:m.image};
+    setImg(m,null,null); history.push({undo:()=>setImg(m,old.tex,old.image),redo:()=>setImg(m,null,null)});
+  };
+  actions.loadImage=async file=>{   // Datei → Bild laden: das Bild wird auf eine Fläche projiziert, die wie jedes Objekt behandelt wird
+    if(!file||state.mode==='edit') return;
+    const res=await loadTexture(file); if(!res) return;
+    const W=10,H=W*res.aspect,base=file.name.replace(/\.[^.]+$/,'');
+    const sb=selSnap(),m=newMaterial({color:'#ffffff',label:base,image:res.name,tex:res.tex});
+    const r=makeObject('o.image',new EditMesh([[-W/2,0,-H/2],[W/2,0,-H/2],[W/2,0,H/2],[-W/2,0,H/2]],[[0,3,2,1]]),new THREE.Vector3(0,0,0),m.id);
+    r.label=base;
+    objs.forEach(o=>{o.sel=false;}); r.sel=true; attach(r); activate(r); syncList();
+    const sa=selSnap();
+    history.push({undo:()=>{detach(r); applySel(sb);},redo:()=>{attach(r); applySel(sa);}});
   };
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();

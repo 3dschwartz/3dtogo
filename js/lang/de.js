@@ -15,10 +15,11 @@ export const de={
 'num.move':'Verschieben um',
 'sel.box':'Rahmenauswahl','act.dup':'Duplizieren (Umschalt+D)','view.front':'Vorne','view.back':'Hinten','view.right':'Rechts','view.left':'Links','view.top':'Oben','view.bottom':'Unten',
 'view.proj':'Orthogonal / Perspektive umschalten','view.lock':'Orthogonale Ansicht sperren',
-'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft',
+'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) als Fläche …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft',
 'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus',
 'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte',
 'l.scene':'Szene','l.new':'Ebene','out.add':'Ebene hinzufügen','out.rename':'Umbenennen (auch Doppeltipp auf den Namen)','out.delete':'Löschen','out.assign':'Gewähltes Objekt in diese Ebene',
 'out.grab':'Anpacken und in eine Ebene fallen lassen',
-'tool.view':'Ansicht drehen (Tippen wählt)','act.connect':'Punkte verbinden, auch quer durch Kanten (J)','tf.title':'Transformieren','tf.move':'Verschieben um (m)','tf.pos':'Position (m)','tf.rot':'Drehen um (°)','tf.scale':'Skalieren (Faktor)','tf.dim':'Abmessungen (m)','out.empty':'Keine Ebenen. ＋ legt eine an, danach Objekte am ▣ hineinziehen.'
+'tool.view':'Ansicht drehen (Tippen wählt)','act.connect':'Punkte verbinden, auch quer durch Kanten (J)','tf.title':'Transformieren','tf.move':'Verschieben um (m)','tf.pos':'Position (m)','tf.rot':'Drehen um (°)','tf.scale':'Skalieren (Faktor)','tf.dim':'Abmessungen (m)','out.empty':'Keine Ebenen. ＋ legt eine an, danach Objekte am ▣ hineinziehen.',
+'o.image':'Bild','m.new':'Material','mat.none':'Kein Objekt gewählt','mat.new':'Neues Material (Kopie)','mat.rename':'Umbenennen','mat.image':'Bild','mat.link':'Bild verknüpfen …','mat.unlink':'Verknüpfung lösen','act.odup':'Objekte kopieren (Umschalt+D)'
 };

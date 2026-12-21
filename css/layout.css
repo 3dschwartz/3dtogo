@@ -92,3 +92,8 @@ input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid v
 .ax{font-weight:600}
 .ax0{color:#e5473a}.ax1{color:#6dbb3a}.ax2{color:#3a7be5}
 .trashwrap,.trash{margin-left:28px}
+.matrow{display:flex;gap:4px;align-items:center;margin-bottom:4px}
+.matrow select,.matrow input{flex:1;min-width:0}
+.imgrow{display:flex;gap:4px;align-items:center;min-height:var(--hit)}
+.imgrow label{width:90px;flex:none}
+.imgname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-dim)}

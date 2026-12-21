@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v17';
+const VERSION='v18';
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
 export function mountHeader(el){
@@ -12,7 +12,7 @@ export function mountHeader(el){
   const draw=()=>{
     const e=state.mode==='edit';
     el.innerHTML=`<span class="brand">3dtogo</span><span class="ver">${VERSION}</span>`+
-      `<span class="relwrap"><button class="flat" data-a="file">${t('menu.file')}</button>${state.fmenu?'<div class="delmenu fmenu" role="menu"><button class="flat" data-f="img">'+t('file.img')+'</button>'+(state.image?'<button class="flat" data-f="imgrm">'+t('file.imgrm')+'</button>':'')+'</div>':''}</span>`+
+      `<span class="relwrap"><button class="flat" data-a="file">${t('menu.file')}</button>${state.fmenu?'<div class="delmenu fmenu" role="menu"><button class="flat" data-f="img">'+t('file.img')+'</button>'+'</div>':''}</span>`+
       ['edit','view'].map(k=>`<button class="flat">${t('menu.'+k)}</button>`).join('')+
       `<span class="relwrap"><button class="flat" data-a="addm">${t('menu.add')}</button>${state.amenu?'<div class="delmenu fmenu" role="menu">'+['plane','circle','cube'].map(k=>`<button class="flat" data-o="${k}"${e?' disabled':''}>${t('o.'+k)}</button>`).join('')+'</div>':''}</span>`+
       `<select id="mode" aria-label="${t('mode')}"><option value="object"${e?'':' selected'}>${t('mode.object')}</option><option value="edit"${e?' selected':''}>${t('mode.edit')}</option></select>`+
@@ -34,7 +34,7 @@ export function mountHeader(el){
     const b=e.target.closest('button'); if(!b) return;
     const d=b.dataset;
     if(d.o){actions.addObject?.(d.o); set({amenu:false});}
-    else if(d.f){if(d.f==='img') fileInput.click(); else actions.removeImage?.(); set({fmenu:false});}
+    else if(d.f){fileInput.click(); set({fmenu:false});}
     else if(d.d){actions.delMenu?.(d.d); set({menu:false});}
     else if(d.m) set({shade:d.m});
     else if(d.g==='grid') set({grid:!state.grid});

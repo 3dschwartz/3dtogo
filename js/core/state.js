@@ -1,6 +1,6 @@
 import {defaultLayers} from './layers.js';
 const subs=new Set();
-export const state={mode:'object',tool:'view',menu:false,ortho:false,fmenu:false,amenu:false,objects:[],activeId:null,layers:defaultLayers(),activeLayer:null,grid:true,image:null,viewLock:false,median:null,dims:null,sel:'vertex',add:false,selObj:false,shade:'solid',counts:null,lang:localStorage.getItem('lang')||'de'};
+export const state={mode:'object',tool:'view',menu:false,ortho:false,fmenu:false,amenu:false,objects:[],materials:[],activeId:null,layers:defaultLayers(),activeLayer:null,grid:true,viewLock:false,median:null,dims:null,sel:'vertex',add:false,selObj:false,shade:'solid',counts:null,lang:localStorage.getItem('lang')||'de'};
 export const on=f=>subs.add(f);
 export function set(p){
   Object.assign(state,p);

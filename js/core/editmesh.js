@@ -9,10 +9,25 @@ export class EditMesh{
   get edges(){return this.e;}
   set(v,f,e){this.v=v;this.f=f;this.e=e;}
   geometry(){
-    const p=[];this.triFace=[];
-    this.f.forEach((f,fi)=>{for(let i=1;i<f.length-1;i++){[f[0],f[i],f[i+1]].forEach(j=>p.push(...this.v[j]));this.triFace.push(fi);}});
+    const p=[],uv=[]; this.triFace=[];
+    // Einfache Auto-Projektion fürs Bild (kein aufwendiges Mapping): Bounding-Box des Objekts, je Fläche über die vorherrschende Normalenachse
+    const mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+    this.v.forEach(q=>{for(let k=0;k<3;k++){if(q[k]<mn[k]) mn[k]=q[k]; if(q[k]>mx[k]) mx[k]=q[k];}});
+    const sz=mx.map((x,k)=>Math.max(x-mn[k],1e-6));
+    const U=(q,ax,sg)=>{
+      if(ax===1) return [sg>0?(q[0]-mn[0])/sz[0]:(mx[0]-q[0])/sz[0],(mx[2]-q[2])/sz[2]];   // Draufsicht: rechts = +X, oben = -Z
+      if(ax===2) return [sg>0?(q[0]-mn[0])/sz[0]:(mx[0]-q[0])/sz[0],(q[1]-mn[1])/sz[1]];
+      return [sg>0?(mx[2]-q[2])/sz[2]:(q[2]-mn[2])/sz[2],(q[1]-mn[1])/sz[1]];
+    };
+    this.f.forEach((f,fi)=>{
+      const n=[0,0,0];
+      f.forEach((a,i)=>{const A=this.v[a],B=this.v[f[(i+1)%f.length]]; n[0]+=(A[1]-B[1])*(A[2]+B[2]); n[1]+=(A[2]-B[2])*(A[0]+B[0]); n[2]+=(A[0]-B[0])*(A[1]+B[1]);});
+      const ax=Math.abs(n[0])>Math.abs(n[1])&&Math.abs(n[0])>Math.abs(n[2])?0:Math.abs(n[1])>=Math.abs(n[2])?1:2,sg=n[ax]<0?-1:1;
+      for(let i=1;i<f.length-1;i++){[f[0],f[i],f[i+1]].forEach(j=>{const q=this.v[j]; p.push(...q); uv.push(...U(q,ax,sg));}); this.triFace.push(fi);}
+    });
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     g.computeVertexNormals();
     return g;
   }
