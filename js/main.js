@@ -8,6 +8,8 @@ import {mountProperties} from './ui/properties.js';
 import {mountBottomBar} from './ui/bottombar.js';
 import {mountSideTab} from './ui/sidetab.js';
 import {mountTransform} from './ui/transform.js';
+import {mountProjects} from './ui/projects.js';
+import {initSession} from './core/session.js';
 
 const $=id=>document.getElementById(id);
 mountViewport($('viewport'));   // zuerst: berechnet Auswahlzähler und Mittelpunkt für die untere Leiste
@@ -17,6 +19,9 @@ mountOutliner($('outliner'));
 mountProperties($('properties'));
 mountSideTab($('main'));
 mountTransform($('transform'));
+mountProjects();
 mountBottomBar($('statusbar'));
+
+initSession();   // letztes Projekt öffnen bzw. neues Projekt anlegen; Autosave
 
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});

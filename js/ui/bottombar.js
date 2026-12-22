@@ -1,12 +1,18 @@
-import {on} from '../core/state.js';
+import {state,on} from '../core/state.js';
 import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
-// Untere Leiste: nur noch Rückgängig/Wiederholen links (die Zahleneingabe steht im Transformieren-Panel rechts unten)
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Untere Leiste: Rückgängig/Wiederholen links, rechts Projektname und Speicherstand
 export function mountBottomBar(el){
-  const draw=()=>{el.innerHTML=`<span class="hist"><button data-a="undo" title="${t('hdr.undo')}">↶</button><button data-a="redo" title="${t('hdr.redo')}">↷</button></span>`;};
+  const clock=ts=>new Date(ts).toLocaleTimeString(state.lang==='de'?'de-DE':'en-GB',{hour:'2-digit',minute:'2-digit'});
+  const draw=()=>{
+    const p=state.project;
+    el.innerHTML=`<span class="hist"><button data-a="undo" title="${t('hdr.undo')}">↶</button><button data-a="redo" title="${t('hdr.redo')}">↷</button></span>`+
+      `<span class="pstat">${esc(p.name||'')}${p.dirty?' · '+t('proj.unsaved'):p.saved?' · '+t('proj.saved')+' '+clock(p.saved):''}</span>`;
+  };
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.a==='undo') actions.undo?.(); else if(b.dataset.a==='redo') actions.redo?.();
   };
-  draw(); on(p=>{if('lang' in p) draw();});
+  draw(); on(p=>{if('lang' in p||'project' in p) draw();});
 }
