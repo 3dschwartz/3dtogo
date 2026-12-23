@@ -107,3 +107,4 @@ input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid v
 .dname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dmeta{color:var(--text-dim);font-size:12px;white-space:nowrap}
 .dbtns{display:flex;justify-content:flex-end;padding:8px 10px;border-top:1px solid var(--line)}
+.gridalpha{width:72px;align-self:center;margin:0 4px}

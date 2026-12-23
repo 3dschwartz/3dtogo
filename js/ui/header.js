@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v19';
+const VERSION='v20';
 const FILE_ITEMS=['new','open','save','export','import','rename','img'];
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
@@ -31,6 +31,9 @@ export function mountHeader(el){
     const before=state.mode; actions.setMode?.(e.target.value);
     if(state.mode===before) set({tick:0});   // nicht möglich (z. B. kein Objekt): Auswahlfeld zurücksetzen
   };
+  el.oninput=e=>{   // Raster-Transparenz: wirkt sofort, ohne die Kopfzeile neu zu zeichnen (sonst bricht das Ziehen ab)
+    if(e.target.dataset.g==='alpha'){state.gridTransp=+e.target.value; actions.setGridAlpha?.(state.gridTransp);}
+  };
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     const d=b.dataset;
@@ -41,7 +44,7 @@ export function mountHeader(el){
     else if(d.g==='grid') set({grid:!state.grid});
     else if(d.s) set({sel:d.s});
     else if(d.a==='add') set({add:!state.add});
-    else if(d.a==='box') set({tool:state.tool==='select'?'view':'select'});
+    else if(d.a==='box') set({tool:state.tool==='select'?'move':'select'});
     else if(d.a==='lang') set({lang:state.lang==='de'?'en':'de'});
     else if(d.a==='desel') actions.deselect?.();
     else if(d.a==='odel') actions.deleteObject?.();

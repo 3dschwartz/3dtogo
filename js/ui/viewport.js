@@ -18,6 +18,11 @@ const OBJ_SEL=[.93,.34,0],OBJ_ACT=[1,.67,.25];
 const AX=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,-1),new THREE.Vector3(0,1,0)];
 const GC=[0xe5473a,0x6dbb3a,0x3a7be5];
 const toB=a=>a&&[a[0]+0,-a[2]+0,a[1]];
+// Drehwert eines Objekts (Gesamtdrehung seit dem Anlegen) als Euler-Winkel in Blender-Achsen (XYZ, Grad); Quaternion liegt in Three-Achsen
+const q2b=q=>new THREE.Quaternion(q.x,-q.z,q.y,q.w);
+const b2q=q=>new THREE.Quaternion(q.x,q.z,-q.y,q.w);
+const eulerDeg=q=>{const e=new THREE.Euler().setFromQuaternion(q2b(q),'ZYX'); return [e.x,e.y,e.z].map(a=>+(a*180/Math.PI).toFixed(6));};
+const quatFromDeg=d=>b2q(new THREE.Quaternion().setFromEuler(new THREE.Euler(d[0]*Math.PI/180,d[1]*Math.PI/180,d[2]*Math.PI/180,'ZYX')));
 const buf=(p,c)=>{const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   if(c) g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); return g;};
@@ -53,8 +58,16 @@ export function mountViewport(el){
   const persp=new THREE.PerspectiveCamera(40,1,.1,500); persp.position.set(6,5,7);
   const ortho=new THREE.OrthographicCamera(-1,1,1,-1,.1,1000);
   let cam=persp, oh=5;   // cam = aktive Kamera; oh = halbe sichtbare Höhe der orthogonalen Kamera bei Zoom 1
-  const grid=new THREE.GridHelper(20,20,0x808080,0x4a4a4a);
-  grid.material.depthWrite=false; grid.renderOrder=-1; scene.add(grid);
+  const grid=new THREE.GridHelper(20,20,0x4a4a4a,0x4a4a4a);
+  grid.material.depthWrite=false; grid.material.transparent=true; grid.renderOrder=-1; scene.add(grid);
+  // Koordinatenachsen farbig wie in Blender: X rot, Y grün (die Y-Achse liegt in Three auf der Z-Linie)
+  const axisLine=(pts,c)=>{
+    const l=new LineSegments2(new LineSegmentsGeometry().setPositions(pts),new LineMaterial({color:c,linewidth:1.8*dpr,transparent:true,depthWrite:false}));
+    l.renderOrder=-1; scene.add(l); return l;
+  };
+  const axX=axisLine([-10,.002,0,10,.002,0],0xe5473a),axY=axisLine([0,.002,-10,0,.002,10],0x6dbb3a);
+  actions.setGridAlpha=tr=>{const o=1-tr; grid.material.opacity=o; axX.material.opacity=axY.material.opacity=o;};
+  actions.setGridAlpha(state.gridTransp);
 
   const studio=new THREE.Group();
   studio.add(new THREE.HemisphereLight(0xffffff,0x444444,1.6));
@@ -71,6 +84,7 @@ export function mountViewport(el){
 
   // Materialien: solid (einheitlich grau), orient (Normalen: blau = Vorderseite, rot = Rückseite, beleuchtet), je Objekt ein eigenes
   const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:THREE.DoubleSide};
+  const solid=new THREE.MeshStandardMaterial({color:0xbfbfbf,roughness:.8,...po});   // Solid-Ansicht: einheitlich hellgrau
   const orient=new THREE.MeshStandardMaterial({roughness:.7,...po});
   orient.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n    diffuseColor.rgb=gl_FrontFacing?vec3(.02,.1,.9):vec3(.8,.02,.02);');};
   orient.customProgramCacheKey=()=>'orient';
@@ -174,21 +188,21 @@ export function mountViewport(el){
          activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
   // Materialien (gemeinsam nutzbar): Farbe, Transparenz, Glanz und optional ein verknüpftes Bild (einfache Auto-Projektion, kein aufwendiges Mapping).
-  // three = Material für Material-Vorschau/Licht, solid = Material für die Solid-Ansicht (Farbe und Bild, ohne Transparenz)
+  // three = Material für Material-Vorschau/Licht (die Solid-Ansicht nutzt ein einheitliches Hellgrau)
   const mats=new Map(); let mid=0,mcount=-1;
   const matOf=o=>mats.get(o.matId);
   const syncMats=()=>set({materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,image:m.image}))});
   function applyMat(m){
-    const t=m.three,s=m.solid,had=!!t.map;
-    t.color.set(m.color); s.color.set(m.color);
+    const t=m.three,had=!!t.map;
+    t.color.set(m.color);
     t.roughness=Math.min(1,Math.max(0,1-m.gloss));
     t.opacity=1-m.transparency; t.transparent=m.transparency>.001; t.depthWrite=!t.transparent;
-    t.map=m.tex; s.map=m.tex;
-    if(had!==!!m.tex){t.needsUpdate=true; s.needsUpdate=true;}
+    t.map=m.tex;
+    if(had!==!!m.tex) t.needsUpdate=true;
   }
   function newMaterial(init={}){
     const m={id:++mid,key:'m.new',n:mcount=mcount+1,label:null,color:'#c8c8c8',transparency:0,gloss:.3,image:null,tex:null,...init};
-    m.three=new THREE.MeshStandardMaterial({...po}); m.solid=new THREE.MeshStandardMaterial({roughness:.8,...po});
+    m.three=new THREE.MeshStandardMaterial({...po});
     applyMat(m); mats.set(m.id,m); syncMats(); return m;
   }
   function makeObject(k,emesh,pos,matId,meta){
@@ -196,7 +210,7 @@ export function mountViewport(el){
     const mesh=new THREE.Mesh(emesh.geometry(),m.three);
     mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos); mesh.layers.enable(1);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,q:new THREE.Quaternion(),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
     if(meta) Object.assign(r,meta);
     mesh.userData.rec=r; rebuildGeo(r); return r;
   }
@@ -256,13 +270,13 @@ export function mountViewport(el){
   function sync(){
     const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid';
     if(active){flush(); refresh();}
-    grid.visible=state.grid;
+    grid.visible=axX.visible=axY.visible=state.grid;
     ov.visible=edit&&active.mesh.visible; pts.visible=gpts.visible=state.sel==='vertex'; lines.visible=glines.visible=hasLines;
     studio.visible=!(state.shade==='licht'||nm); lit.visible=!studio.visible;
     objs.forEach(o=>{
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.wire.visible=sw; o.nlines.visible=nm;
-      const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?mt.solid:mt.three; o.mesh.material.visible=!sw;
+      const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?solid:mt.three; o.mesh.material.visible=!sw;
     });
     const sr=selRecs(),op=[],oc=[];
     if(!edit) sr.forEach(o=>{op.push(...o.mesh.position.toArray()); oc.push(...(o===active?OBJ_ACT:OBJ_SEL));});
@@ -282,6 +296,7 @@ export function mountViewport(el){
       dm=[mx[0]-mn[0],mx[2]-mn[2],mx[1]-mn[1]];
     }
     state.dims=dm;
+    state.rot=(!edit&&active&&sr.length)?eulerDeg(active.q):null;   // Drehwert des aktiven Objekts (Blender-Achsen, Grad)
     state.median=has?toB(pivot.toArray()):null;   // Blender-Koordinaten
   }
   on(sync); sync();
@@ -302,7 +317,7 @@ export function mountViewport(el){
   const snap=r=>({v:r.em.v.map(p=>[...p]),f:r.em.f.map(f=>[...f]),e:r.em.edges.map(x=>[...x])});
   const restore=(r,s)=>{r.em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f]),s.e.map(x=>[...x])); clearSel(); changed(r);};
   const setPos=(r,idx,arr)=>{idx.forEach((i,k)=>{r.em.v[i]=[...arr[k]];}); changed(r);};
-  const restoreT=(c,p,v)=>{c.r.mesh.position.copy(p); c.idx.forEach((i,k)=>{c.r.em.v[i]=[...v[k]];}); rebuildGeo(c.r); set({tick:performance.now()});};
+  const restoreT=(c,p,v,q)=>{c.r.mesh.position.copy(p); if(q) c.r.q.copy(q); c.idx.forEach((i,k)=>{c.r.em.v[i]=[...v[k]];}); rebuildGeo(c.r); set({tick:performance.now()});};
   const shift=(r,idx,a,t)=>{
     if(idx){idx.forEach(i=>{for(let j=0;j<3;j++) r.em.v[i][j]+=a.getComponent(j)*t;}); changed(r);}
     else{r.mesh.position.addScaledVector(a,t); set({tick:performance.now()});}
@@ -369,12 +384,13 @@ export function mountViewport(el){
     return rc.ray.intersectPlane(pl,new THREE.Vector3());
   };
   const getTargets=()=>(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
-    .map(t=>({r:t.r,idx:t.idx,p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
+    .map(t=>({r:t.r,idx:t.idx,q:t.r.q.clone(),p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
   // Wendet eine Transformation auf die Ziele an: Verschieben (a,t) oder xf (Drehen/Skalieren um den Drehpunkt c)
-  function applyTargets(ts,c,edit,xf,a,t){
+  function applyTargets(ts,c,edit,xf,a,t,dq){
     const V3=THREE.Vector3;
     ts.forEach(q=>{
       const pv=edit?c.clone().sub(q.p):new V3();   // Drehpunkt für die Punkte (Objektkoordinaten)
+      if(!edit&&dq) q.r.q.copy(q.q).premultiply(dq);   // Objekt merkt sich die Gesamtdrehung
       if(!edit) q.r.mesh.position.copy(xf?c.clone().add(xf(q.p.clone().sub(c))):q.p.clone().addScaledVector(a,t));
       if(xf) q.idx.forEach((i,k)=>{q.r.em.v[i]=xf(new V3(...q.v[k]).sub(pv)).add(pv).toArray();});
       else if(edit) q.idx.forEach((i,k)=>{q.r.em.v[i]=q.v[k].map((x,j)=>x+a.getComponent(j)*t);});
@@ -394,7 +410,7 @@ export function mountViewport(el){
   function doDrag(e){
     const d=drag,rr=dom.getBoundingClientRect(),V3=THREE.Vector3;
     const P=w=>{const q=w.clone().project(cam); return [(q.x+1)/2*rr.width,(1-q.y)/2*rr.height];};
-    let t=0,a=null,xf=null;
+    let t=0,a=null,xf=null,dq=null;
     if(d.tool==='move'&&d.axis===3){
       const hit=planeHit(e.clientX,e.clientY,d.plane); if(!hit||!d.p0) return;
       a=hit.sub(d.p0); t=1; d.total=a.length();
@@ -406,7 +422,7 @@ export function mountViewport(el){
       let dd=th-d.last; dd=Math.atan2(Math.sin(dd),Math.cos(dd)); d.acc+=dd; d.last=th;
       const toCam=cam.isOrthographicCamera?cam.getWorldDirection(new V3()).negate():cam.position.clone().sub(d.c).normalize();
       const an=d.acc*(ax.dot(toCam)>=0?1:-1); d.total=an;
-      const q=new THREE.Quaternion().setFromAxisAngle(ax,an); xf=v=>v.applyQuaternion(q);
+      const q=new THREE.Quaternion().setFromAxisAngle(ax,an); xf=v=>v.applyQuaternion(q); dq=q;
     }else{
       let f; const ax=d.axis===3?null:AX[d.axis];
       if(!ax) f=Math.exp(((e.clientX-d.x)-(e.clientY-d.y))/200);
@@ -416,14 +432,14 @@ export function mountViewport(el){
       }
       d.total=f-1; xf=v=>{if(ax) v.addScaledVector(ax,ax.dot(v)*(f-1)); else v.multiplyScalar(f); return v;};
     }
-    applyTargets(d.ts,d.c,d.edit,xf,a,t);
+    applyTargets(d.ts,d.c,d.edit,xf,a,t,dq);
   }
   const endDrag=()=>{
     if(!drag) return;
     controls.enabled=true; const d=drag; drag=null;
     if(Math.abs(d.total)<1e-6) return;
-    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
-    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v))});
+    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v,c.q)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q))});
   };
 
   // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen, die Ansicht bleibt dabei stehen; gewählt wird alles im Rahmen, auch Verdecktes
@@ -626,20 +642,27 @@ export function mountViewport(el){
   };
   actions.subdivide=()=>{recordOp(subdivide);};
   // Zahleneingabe (Transformieren-Panel): relativ drehen/skalieren, Abmessungen setzen; Drehpunkt = Mittelpunkt der Auswahl
-  const xfAct=xf=>{
+  const xfAct=(xf,dq)=>{
     if(!state.median) return;
     const edit=state.mode==='edit',ts=getTargets();
-    applyTargets(ts,edit?centerW():centerObjs(selRecs()),edit,xf,null,0);
-    const after=ts.map(c=>({p:c.r.mesh.position.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
-    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v))});
+    applyTargets(ts,edit?centerW():centerObjs(selRecs()),edit,xf,null,0,dq);
+    const after=ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v,c.q)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q))});
   };
   actions.rotateBy=(axis,deg)=>{
     if(!Number.isFinite(deg)||Math.abs(deg)<1e-9) return;
-    const q=new THREE.Quaternion().setFromAxisAngle(AX[axis],deg*Math.PI/180); xfAct(v=>v.applyQuaternion(q));
+    const q=new THREE.Quaternion().setFromAxisAngle(AX[axis],deg*Math.PI/180); xfAct(v=>v.applyQuaternion(q),q);
   };
   actions.scaleBy=(axis,f)=>{
     if(!Number.isFinite(f)||f<=0||Math.abs(f-1)<1e-9) return;
     const ax=AX[axis]; xfAct(v=>{v.addScaledVector(ax,ax.dot(v)*(f-1)); return v;});
+  };
+  actions.setRotation=(axis,deg)=>{   // Objektmodus: Drehwert des aktiven Objekts absolut setzen (alle gewählten Objekte drehen um denselben Betrag)
+    if(state.mode==='edit'||!active||!Number.isFinite(deg)) return;
+    const cur=eulerDeg(active.q); cur[axis]=deg;
+    const delta=quatFromDeg(cur).multiply(active.q.clone().invert()).normalize();   // delta · aktuell = Ziel
+    if(Math.abs(delta.w)>1-1e-12) return;
+    xfAct(v=>v.applyQuaternion(delta),delta);
   };
   actions.setDimension=(axis,val)=>{
     const d=state.dims&&state.dims[axis];
@@ -701,7 +724,7 @@ export function mountViewport(el){
     };
     const cs=rs.map(r=>{
       const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId);
-      c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
+      c.q.copy(r.q); c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
     });
     objs.forEach(o=>{o.sel=false;}); cs.forEach(c=>{c.sel=true; attach(c);}); activate(cs[cs.length-1]); syncList();
     set({tool:'move'});
@@ -799,7 +822,7 @@ export function mountViewport(el){
     materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,
       image:m.image&&m.imgBytes?{name:m.image,mime:m.imgMime,bytes:m.imgBytes}:null})),
     objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,
-      pos:o.mesh.position.toArray(),v:o.em.v.map(p=>[...p]),e:o.em.edges.map(x=>[...x]),f:o.em.f.map(f=>[...f])}))
+      pos:o.mesh.position.toArray(),rot:eulerDeg(o.q),v:o.em.v.map(p=>[...p]),e:o.em.edges.map(x=>[...x]),f:o.em.f.map(f=>[...f])}))
   });
   actions.setProject=async P=>{
     objs.forEach(r=>{scene.remove(r.mesh); r.mesh.geometry.dispose();}); objs.length=0;
@@ -807,7 +830,7 @@ export function mountViewport(el){
     mats.clear(); Object.keys(counts).forEach(k=>{delete counts[k];});
     P.materials.forEach(d=>{
       const m={...d,image:d.image?d.image.name:null,imgBytes:d.image?d.image.bytes:null,imgMime:d.image?d.image.mime:null,tex:null};
-      m.three=new THREE.MeshStandardMaterial({...po}); m.solid=new THREE.MeshStandardMaterial({roughness:.8,...po});
+      m.three=new THREE.MeshStandardMaterial({...po});
       applyMat(m); mats.set(m.id,m);
     });
     mid=Math.max(0,...P.materials.map(m=>m.id));
@@ -815,6 +838,7 @@ export function mountViewport(el){
     P.objects.forEach(d=>{
       const emesh=new EditMesh(d.v.map(p=>[...p]),d.f.map(f=>[...f]),d.e.map(x=>[...x]));
       const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked});
+      r.q.copy(quatFromDeg(d.rot||[0,0,0]));
       counts[d.key]=Math.max(counts[d.key]??-1,d.n); scene.add(r.mesh); objs.push(r);
     });
     uid=Math.max(0,...P.objects.map(o=>o.id));
@@ -831,6 +855,15 @@ export function mountViewport(el){
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();
 
+  // Mausrad: Zoomrichtung umgekehrt (zum Zurücksetzen INVERT_WHEEL auf false stellen); Pinch auf dem iPad bleibt unverändert
+  const INVERT_WHEEL=true;
+  dom.addEventListener('wheel',e=>{
+    if(!INVERT_WHEEL||e.inv) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    const ev=new WheelEvent('wheel',{deltaX:-e.deltaX,deltaY:-e.deltaY,deltaZ:e.deltaZ,deltaMode:e.deltaMode,clientX:e.clientX,clientY:e.clientY,
+      ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,bubbles:true,cancelable:true});
+    ev.inv=true; dom.dispatchEvent(ev);
+  },{capture:true,passive:false});
   const controls=new OrbitControls(cam,dom); controls.enableDamping=true;
 
   // Orthogonale Ansicht: Würfel/Schalter erzeugen sie; gesperrt = keine Drehung (Ziehen verschiebt), Zoomen/Verschieben bleiben orthogonal.
@@ -899,7 +932,7 @@ export function mountViewport(el){
     persp.aspect=w/h; persp.updateProjectionMatrix(); setOrthoFrustum();
     const s=renderer.getDrawingBufferSize(new THREE.Vector2());
     rt.setSize(s.x,s.y); quadMat.uniforms.px.value.set(1/s.x,1/s.y);
-    lmat.resolution.copy(s); glmat.resolution.copy(s);
+    lmat.resolution.copy(s); glmat.resolution.copy(s); axX.material.resolution.copy(s); axY.material.resolution.copy(s);
   };
   new ResizeObserver(resize).observe(el); resize();
   renderer.setAnimationLoop(()=>{

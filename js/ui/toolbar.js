@@ -1,7 +1,7 @@
 import {state,set,on} from '../core/state.js';
 import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
-const T=[['view','✋'],['select','⬚'],['move','✥'],['rotate','⟳'],['scale','⤢']];
+const T=[['select','⬚'],['move','✥'],['rotate','⟳'],['scale','⤢']];
 const E=[['slide','⇆']];   // Werkzeug nur im Bearbeitungsmodus
 const A=[['face','▱','act.face','makeFace'],['edge','⟋','act.edge','makeEdge'],['dup','⧉','act.dup','duplicate'],
          ['extrude','⇪','act.extrude','extrude'],['subdiv','⊞','act.subdiv','subdivide'],['connect','⟍','act.connect','connect']];

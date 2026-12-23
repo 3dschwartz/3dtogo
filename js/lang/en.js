@@ -22,5 +22,6 @@ export const en={
 'out.grab':'Grab and drop onto a layer',
 'tool.view':'Navigate (tap to select)','act.connect':'Connect vertices, also across edges (J)','tf.title':'Transform','tf.move':'Move by (m)','tf.pos':'Location (m)','tf.rot':'Rotate by (°)','tf.scale':'Scale (factor)','tf.dim':'Dimensions (m)','out.empty':'No layers. ＋ adds one, then drag objects in by the ▣ handle.',
 'o.image':'Image','m.new':'Material','mat.none':'No object selected','mat.new':'New material (copy)','mat.rename':'Rename','mat.image':'Image','mat.link':'Link image …','mat.unlink':'Remove link','act.odup':'Duplicate objects (Shift+D)',
-'file.new':'New project','file.open':'Projects …','file.save':'Save (in app)','file.export':'Save as file …','file.import':'Open file …','file.rename':'Rename project …','proj.untitled':'Untitled','proj.title':'Projects','proj.none':'No projects saved yet.','proj.close':'Close','proj.confirmDel':'Really delete this project?','proj.rename':'Project name','proj.saved':'saved','proj.unsaved':'unsaved','proj.err':'Error:'
+'file.new':'New project','file.open':'Projects …','file.save':'Save (in app)','file.export':'Save as file …','file.import':'Open file …','file.rename':'Rename project …','proj.untitled':'Untitled','proj.title':'Projects','proj.none':'No projects saved yet.','proj.close':'Close','proj.confirmDel':'Really delete this project?','proj.rename':'Project name','proj.saved':'saved','proj.unsaved':'unsaved','proj.err':'Error:',
+'view.gridalpha':'Grid transparency','tf.rotabs':'Rotation (°)'
 };
