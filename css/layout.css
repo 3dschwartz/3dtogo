@@ -108,3 +108,8 @@ input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid v
 .dmeta{color:var(--text-dim);font-size:12px;white-space:nowrap}
 .dbtns{display:flex;justify-content:flex-end;padding:8px 10px;border-top:1px solid var(--line)}
 .gridalpha{width:72px;align-self:center;margin:0 4px}
+#header .gridalpha{width:72px;flex:none;margin:0 4px}
+.vcube-ui button.locked{background:#b3261e}
+.vcube-ui button.free{background:#2e7d32}
+.vcube-ui button[data-v=proj]:not(.active){opacity:.6}
+.vcube-ui svg{display:block;margin:auto}

@@ -14,7 +14,7 @@ export const de={
 'shade.normal':'Normalen','act.edge':'Kante erzeugen (E)','num.pos':'Position',
 'num.move':'Verschieben um',
 'sel.box':'Rahmenauswahl','act.dup':'Duplizieren (Umschalt+D)','view.front':'Vorne','view.back':'Hinten','view.right':'Rechts','view.left':'Links','view.top':'Oben','view.bottom':'Unten',
-'view.proj':'Orthogonal / Perspektive umschalten','view.lock':'Orthogonale Ansicht sperren',
+'view.proj':'Kameraansicht (Perspektive) / orthogonal umschalten','view.lock':'Ansicht sperren (rot = gesperrt, grün = frei)',
 'act.desel':'Auswahl aufheben (Alt+A)','act.extrude':'Extrudieren','act.subdiv':'Unterteilen (Subdivide)','file.img':'Bild laden (JPG) als Fläche …','file.imgrm':'Bild entfernen','panel.image':'Bild','img.width':'Breite','img.opacity':'Deckkraft',
 'tool.slide':'Punkt auf Kante gleiten (GG)','tb.names':'Namen anzeigen','tb.hide':'Einklappen','view.grid':'Raster ein/aus',
 'o.plane':'Ebene','o.circle':'Kreis','panel.objects':'Objekte',

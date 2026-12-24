@@ -62,10 +62,10 @@ export function mountViewport(el){
   grid.material.depthWrite=false; grid.material.transparent=true; grid.renderOrder=-1; scene.add(grid);
   // Koordinatenachsen farbig wie in Blender: X rot, Y grün (die Y-Achse liegt in Three auf der Z-Linie)
   const axisLine=(pts,c)=>{
-    const l=new LineSegments2(new LineSegmentsGeometry().setPositions(pts),new LineMaterial({color:c,linewidth:1.8*dpr,transparent:true,depthWrite:false}));
+    const l=new LineSegments2(new LineSegmentsGeometry().setPositions(pts),new LineMaterial({color:c,linewidth:.9*dpr,transparent:true,depthWrite:false}));
     l.renderOrder=-1; scene.add(l); return l;
   };
-  const axX=axisLine([-10,.002,0,10,.002,0],0xe5473a),axY=axisLine([0,.002,-10,0,.002,10],0x6dbb3a);
+  const axX=axisLine([0,.002,0,10,.002,0],0xe5473a),axY=axisLine([0,.002,0,0,.002,-10],0x6dbb3a);   // nur +X und +Y
   actions.setGridAlpha=tr=>{const o=1-tr; grid.material.opacity=o; axX.material.opacity=axY.material.opacity=o;};
   actions.setGridAlpha(state.gridTransp);
 
