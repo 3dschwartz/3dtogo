@@ -15,12 +15,13 @@ export function mountToolbar(el){
     el.classList.toggle('open',open);
     el.innerHTML='<div class="tbin">'+btn('data-a="tb"',open?'«':'»',t(open?'tb.hide':'tb.names'))+'<hr>'+
       T.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+
-      (state.mode==='edit'?'<hr>'+E.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+acts(A):'<hr>'+acts(O))+'</div>';
+      (state.mode==='edit'?'<hr>'+E.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+acts(A):'<hr>'+acts(O))+'<hr>'+btn('data-a="center"','◎',t('act.center'))+'</div>';
   };
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;
     if(b.dataset.a==='tb'){open=!open; draw(); return;}
-    if(b.dataset.k) set({tool:b.dataset.k});
+    if(b.dataset.a==='center') actions.centerOrigin?.();
+    else if(b.dataset.k) set({tool:b.dataset.k});
     else if(b.dataset.a) actions[[...A,...O].find(x=>x[0]===b.dataset.a)[3]]?.();
   };
   draw(); on(draw);

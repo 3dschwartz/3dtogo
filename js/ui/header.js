@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v22';
+const VERSION='v23';
 const FILE_ITEMS=['new','open','save','export','import','rename','img'];
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
@@ -14,7 +14,6 @@ export function mountHeader(el){
     const e=state.mode==='edit';
     el.innerHTML=`<span class="brand">3dtogo</span><span class="ver">${VERSION}</span>`+
       `<span class="relwrap"><button class="flat" data-a="file">${t('menu.file')}</button>${state.fmenu?'<div class="delmenu fmenu" role="menu">'+FILE_ITEMS.map(k=>`<button class="flat" data-f="${k}">${t('file.'+k)}</button>`).join('')+'</div>':''}</span>`+
-      ['edit','view'].map(k=>`<button class="flat">${t('menu.'+k)}</button>`).join('')+
       `<span class="relwrap"><button class="flat" data-a="addm">${t('menu.add')}</button>${state.amenu?'<div class="delmenu fmenu" role="menu">'+['plane','circle','cube'].map(k=>`<button class="flat" data-o="${k}"${e?' disabled':''}>${t('o.'+k)}</button>`).join('')+'</div>':''}</span>`+
       `<select id="mode" aria-label="${t('mode')}"><option value="object"${e?'':' selected'}>${t('mode.object')}</option><option value="edit"${e?' selected':''}>${t('mode.edit')}</option></select>`+
       (e?Object.keys(G).map((k,i)=>`<button data-s="${k}" class="${state.sel===k?'active':''}" title="${t('sel.'+k)} (${i+1})">${G[k]}</button>`).join(''):'')+

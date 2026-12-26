@@ -17,8 +17,12 @@ export function mountProperties(el){
     return `<h2>${t('panel.mod')}</h2><div class="body">`+(!s?`<button data-a="sadd">＋ Solidify</button>`:
       `<div class="matrow"><span class="imgname">Solidify</span><button data-a="sdel" title="${t('mod.remove')}">✕</button></div>
       <div class="field"><label>${t('mod.thick')}</label><input type="number" data-s="t" step="0.01" min="0" value="${s.t}"><span>m</span></div>
-      <div class="field"><label>${t('mod.dir')}</label><select data-s="off">${[[-1,'mod.in'],[0,'mod.mid'],[1,'mod.out']].map(([v,k])=>`<option value="${v}"${s.off===v?' selected':''}>${t(k)}</option>`).join('')}</select><span></span></div>`)+`</div>`;
+      <div class="field"><label>${t('mod.dir')}</label><input type="range" min="-1" max="1" step="0.01" data-s="off" value="${s.off}"><output>${fmt2(s.off)}</output></div>`)+arrHtml(o.array)+`</div>`;
   };
+  const arrHtml=a=>!a?`<button data-a="aadd">＋ Array</button>`:
+    `<div class="matrow"><span class="imgname">Array</span><button data-a="adel" title="${t('mod.remove')}">✕</button></div>
+    <div class="field"><label>${t('mod.count')}</label><input type="number" data-r="n" step="1" min="1" max="100" value="${a.n}"><span></span></div>`+
+    ['rel','off'].map(g=>[0,1,2].map(i=>`<div class="field"><label>${t('mod.'+g)} ${'XYZ'[i]}</label><input type="number" data-r="${g}" data-i="${i}" step="0.1" value="${a[g][i]}"><span>${g==='off'?'m':''}</span></div>`).join('')).join('');
   const draw=()=>{
     const m=cur();
     el.innerHTML=`<h2>${t('panel.material')}</h2><div class="body">`+(!m?`<div class="hint">${t('mat.none')}</div>`:
@@ -37,6 +41,7 @@ export function mountProperties(el){
     rename=false; const m=cur(); if(m) actions.renameMaterial?.(m.id,inp.value); draw();
   };
   el.oninput=e=>{   // Regler wirken sofort; Undo-Schritt entsteht erst beim Loslassen (change)
+    if(e.target.dataset.s==='off'){e.target.nextElementSibling.value=fmt2(e.target.value); return;}
     const k=e.target.dataset.k,m=cur(); if(!k||!m||k==='sel') return;
     const v=k==='color'?e.target.value:+e.target.value;
     actions.matSet?.(m.id,{[k]:v});
@@ -49,6 +54,14 @@ export function mountProperties(el){
       if(o?.solid&&Number.isFinite(v)) actions.setSolid?.({...o.solid,[sk]:sk==='t'?Math.max(0,v):v});
       return;
     }
+    const g=e.target.dataset.r;
+    if(g){
+      let v=parseFloat(String(e.target.value).replace(',','.'));
+      if(!o?.array||!Number.isFinite(v)) return;
+      const a=structuredClone(o.array);
+      if(g==='n') a.n=Math.min(100,Math.max(1,Math.round(v))); else a[g][+e.target.dataset.i]=v;
+      actions.setArray?.(a); return;
+    }
     const k=e.target.dataset.k,m=cur(); if(!k||!m) return;
     if(k==='sel') actions.assignMaterial?.(+e.target.value); else actions.matCommit?.(m.id);
   };
@@ -56,6 +69,8 @@ export function mountProperties(el){
     const a=e.target.closest('button')?.dataset.a;
     if(a==='sadd'){actions.setSolid?.({t:.05,off:-1}); return;}
     if(a==='sdel'){actions.setSolid?.(null); return;}
+    if(a==='aadd'){actions.setArray?.({n:2,rel:[1,0,0],off:[0,0,0]}); return;}
+    if(a==='adel'){actions.setArray?.(null); return;}
     if(!a||!cur()) return;
     if(a==='mnew') actions.newMaterial?.();
     else if(a==='mren'){rename=true; draw();}
