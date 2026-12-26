@@ -1,12 +1,12 @@
 import {state,on} from '../core/state.js';
 import {t} from '../core/i18n.js';
-import {actions} from '../core/commands.js';
+import {actions,history} from '../core/commands.js';
 // Transformieren-Panel (wie Blenders N-Panel, unten in der rechten Leiste, ausklappbar). Werte in Blender-Achsen (Z oben).
 // Objektmodus: Position, Drehung (Gesamtdrehung des aktiven Objekts, wird gemerkt) und Abmessungen sind absolut, Verschieben/Skalieren relativ.
 // Bearbeitungsmodus: Drehen um … wirkt relativ auf die gewählten Punkte.
 const ROWS=[['mv','tf.move','0'],['pos','tf.pos',''],['rot','tf.rot','0'],['scl','tf.scale','1'],['dim','tf.dim','']];
 export function mountTransform(el){
-  let open=true;
+  let open=true,link=false;   // link: eine Eingabe gilt für X, Y und Z
   const absRot=()=>state.mode!=='edit';
   const fmt=v=>{const s=(Math.abs(v)<5e-4?0:v).toFixed(3); return state.lang==='de'?s.replace('.',','):s;};
   const upd=force=>{
@@ -22,6 +22,7 @@ export function mountTransform(el){
   };
   const build=()=>{
     el.innerHTML=`<h2 class="tfh" data-a="tf"><span>${t('tf.title')}</span><span>${open?'▾':'▴'}</span></h2><div class="body"${open?'':' hidden'}>`+
+      `<div class="tfbar"><button data-a="xyz" class="${link?'active':''}" aria-pressed="${link}" title="${t('tf.link')}">XYZ</button><select data-ap aria-label="${t('tf.applyt')}" title="${t('tf.applyt')}"${state.mode==='edit'?' disabled':''}><option value="">${t('tf.apply')}</option>${[['loc','tf.aloc'],['rot','tf.arot'],['all','tf.aall']].map(([v,k])=>`<option value="${v}">${t(k)}</option>`).join('')}</select></div>`+
       ROWS.map(([k,lab,ph])=>{
         const abs=k==='rot'&&absRot(),label=abs?'tf.rotabs':lab,pl=abs?'':ph;
         return `<div class="trow"><span class="lab">${t(label)}</span><div class="x3">`+
@@ -29,18 +30,28 @@ export function mountTransform(el){
       }).join('')+`</div>`;
     upd(true);
   };
-  el.onclick=e=>{if(e.target.closest('[data-a="tf"]')){open=!open; build();}};
+  el.onclick=e=>{
+    if(e.target.closest('[data-a="tf"]')){open=!open; build();}
+    else if(e.target.closest('[data-a="xyz"]')){link=!link; build();}
+  };
+  actions.openApply=()=>{   // Strg+A
+    if(state.mode==='edit') return;
+    open=true; build();
+    const s=el.querySelector('[data-ap]'); s.focus(); try{s.showPicker();}catch(err){}
+  };
   el.onchange=e=>{
+    if('ap' in e.target.dataset){if(e.target.value) actions.applyTransform?.(e.target.value); e.target.value=''; e.target.blur(); return;}
     const d=e.target.dataset; if(d.k===undefined) return;
-    const v=parseFloat(e.target.value.replace(',','.')),i=+d.i;
-    if(d.k==='mv'){if(Number.isFinite(v)) actions.moveBy?.(i,v); e.target.value='';}
-    else if(d.k==='pos') actions.setMedian?.(i,v);
-    else if(d.k==='rot'){
-      if(absRot()) actions.setRotation?.(i,v);
-      else{if(Number.isFinite(v)) actions.rotateBy?.(i,v); e.target.value='';}
-    }
-    else if(d.k==='scl'){if(Number.isFinite(v)) actions.scaleBy?.(i,v); e.target.value='';}
-    else if(d.k==='dim') actions.setDimension?.(i,v);
+    const v=parseFloat(e.target.value.replace(',','.')),i=+d.i,k=d.k;
+    const one=a=>{
+      if(k==='mv') actions.moveBy?.(a,v);
+      else if(k==='pos') actions.setMedian?.(a,v);
+      else if(k==='rot') (absRot()?actions.setRotation:actions.rotateBy)?.(a,v);
+      else if(k==='scl') actions.scaleBy?.(a,v);
+      else if(k==='dim') actions.setDimension?.(a,v);
+    };
+    if(Number.isFinite(v)) history.group(()=>(link?[0,1,2]:[i]).forEach(one));
+    if(k==='mv'||k==='scl'||(k==='rot'&&!absRot())) e.target.value='';
     upd(true);
   };
   el.onkeydown=e=>{if(e.key==='Enter') e.target.blur();};

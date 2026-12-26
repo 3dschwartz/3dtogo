@@ -1,4 +1,4 @@
-const V='3dtogo-v21';
+const V='3dtogo-v22';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
@@ -14,6 +14,7 @@ const FILES=['./',
 'js/core/project.js',
 'js/core/session.js',
 'js/core/side.js',
+'js/core/solidify.js',
 'js/core/state.js',
 'js/lang/de.js',
 'js/lang/en.js',

@@ -9,6 +9,7 @@ import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
+import {solidify} from '../core/solidify.js';
 import {effVis,effLock} from '../core/layers.js';
 
 // Farben nach Blender-Vorgabe: Elemente orange, aktives Element weiß; Objektumriss dunkelorange, aktives Objekt hellorange
@@ -176,15 +177,19 @@ export function mountViewport(el){
   const act={v:null,e:null,f:null};   // aktives Element (zuletzt gewählt), wird weiß dargestellt
   const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear(); act.v=act.e=act.f=null;};
   const selRecs=()=>objs.filter(o=>o.sel);
+  // Modifikator nur in der Anzeige; das bearbeitete Objekt zeigt im Bearbeitungsmodus das Grundnetz (Auswahl/Picking)
+  const wantSolid=r=>!!r.solid&&!(state.mode==='edit'&&r===active);
   function rebuildGeo(r){
-    r.mesh.geometry.dispose(); r.mesh.geometry=r.em.geometry();
-    const ep=r.em.edges.flatMap(([a,b])=>[...r.em.v[a],...r.em.v[b]]);
+    r.shown=wantSolid(r);
+    const src=r.shown?solidify(r.em,r.solid):r.em;
+    r.mesh.geometry.dispose(); r.mesh.geometry=src.geometry();
+    const ep=src.edges.flatMap(([a,b])=>[...src.v[a],...src.v[b]]);
     r.wire.geometry.dispose(); r.wire.geometry=buf(ep);
-    r.nlines.geometry.dispose(); r.nlines.geometry=buf(normalLines(r.em));
+    r.nlines.geometry.dispose(); r.nlines.geometry=buf(normalLines(src));
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
   function syncList(){   // Objektliste für das Ebenen-Fenster; setzt auch selObj (irgendein Objekt gewählt)
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId})),
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId,solid:o.solid||null})),
          activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
   // Materialien (gemeinsam nutzbar): Farbe, Transparenz, Glanz und optional ein verknüpftes Bild (einfache Auto-Projektion, kein aufwendiges Mapping).
@@ -274,6 +279,7 @@ export function mountViewport(el){
     ov.visible=edit&&active.mesh.visible; pts.visible=gpts.visible=state.sel==='vertex'; lines.visible=glines.visible=hasLines;
     studio.visible=!(state.shade==='licht'||nm); lit.visible=!studio.visible;
     objs.forEach(o=>{
+      if(wantSolid(o)!==o.shown) rebuildGeo(o);
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.wire.visible=sw; o.nlines.visible=nm;
       const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?solid:mt.three; o.mesh.material.visible=!sw;
@@ -724,12 +730,49 @@ export function mountViewport(el){
     };
     const cs=rs.map(r=>{
       const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId);
-      c.q.copy(r.q); c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
+      c.q.copy(r.q); c.layer=r.layer; if(r.solid){c.solid={...r.solid}; rebuildGeo(c);} if(r.label) c.label=nextLabel(r.label); return c;
     });
     objs.forEach(o=>{o.sel=false;}); cs.forEach(c=>{c.sel=true; attach(c);}); activate(cs[cs.length-1]); syncList();
     set({tool:'move'});
     const sa=selSnap();
     history.push({undo:()=>{cs.forEach(detach); applySel(sb);},redo:()=>{cs.forEach(attach); applySel(sa);}});
+  };
+
+  // Objekte zusammenfassen (wie Blender Strg+J): alle gewählten gehen in das aktive; Name, Ebene, Material, Modifikator vom aktiven
+  actions.joinObjects=()=>{
+    const t=active,rs=selRecs().filter(r=>r!==t);
+    if(state.mode==='edit'||!t||!t.sel||!rs.length) return;
+    const sb=selSnap(),before=snap(t),m=snap(t);
+    rs.forEach(r=>{
+      const n=m.v.length,d=r.mesh.position.clone().sub(t.mesh.position).toArray();
+      r.em.v.forEach(p=>m.v.push(p.map((x,k)=>x+d[k])));
+      r.em.f.forEach(f=>m.f.push(f.map(i=>i+n)));
+      r.em.edges.forEach(e=>m.e.push(e.map(i=>i+n)));
+    });
+    const run=()=>{rs.forEach(detach); restore(t,m); objs.forEach(o=>{o.sel=o===t;}); activate(t); syncList();};
+    run(); const sa=selSnap();
+    history.push({undo:()=>{rs.forEach(attach); restore(t,before); applySel(sb);},redo:()=>{run(); applySel(sa);}});
+  };
+  // Transformation anwenden (wie Blender Strg+A): loc = Ursprung nach 0/0/0, rot = Drehwert auf 0; das Netz bleibt sichtbar am Platz
+  actions.applyTransform=kind=>{
+    if(state.mode==='edit') return;
+    const cs=selRecs().map(r=>{
+      const c={r,idx:r.em.v.map((_,i)=>i)},p=r.mesh.position,q=r.q;
+      const b={p:p.clone(),q:q.clone(),v:r.em.v.map(x=>[...x])},a={p:p.clone(),q:q.clone(),v:b.v};
+      if(kind!=='rot'){a.v=b.v.map(x=>x.map((n,k)=>n+p.getComponent(k))); a.p.set(0,0,0);}
+      if(kind!=='loc') a.q.identity();
+      return {c,a,b};
+    });
+    if(!cs.length) return;
+    const put=k=>cs.forEach(x=>restoreT(x.c,x[k].p,x[k].v,x[k].q));
+    put('a'); history.push({undo:()=>put('b'),redo:()=>put('a')});
+  };
+  actions.setSolid=val=>{
+    const r=active; if(!r) return;
+    const old=r.solid||null;
+    if(JSON.stringify(old)===JSON.stringify(val)) return;
+    const put=v=>{r.solid=v; rebuildGeo(r); syncList(); set({tick:performance.now()});};
+    put(val); history.push({undo:()=>put(old),redo:()=>put(val)});
   };
 
   // Material zuweisen / bearbeiten (Material-Panel). Regler wirken live, der Undo-Schritt entsteht beim Loslassen.
@@ -821,7 +864,7 @@ export function mountViewport(el){
     layers:state.layers.map(l=>({...l})),activeLayer:state.activeLayer,animations:[],
     materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,
       image:m.image&&m.imgBytes?{name:m.image,mime:m.imgMime,bytes:m.imgBytes}:null})),
-    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,
+    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,solid:o.solid?{...o.solid}:null,
       pos:o.mesh.position.toArray(),rot:eulerDeg(o.q),v:o.em.v.map(p=>[...p]),e:o.em.edges.map(x=>[...x]),f:o.em.f.map(f=>[...f])}))
   });
   actions.setProject=async P=>{
@@ -837,7 +880,7 @@ export function mountViewport(el){
     mcount=Math.max(-1,...P.materials.filter(m=>m.key==='m.new').map(m=>m.n));
     P.objects.forEach(d=>{
       const emesh=new EditMesh(d.v.map(p=>[...p]),d.f.map(f=>[...f]),d.e.map(x=>[...x]));
-      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked});
+      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked,solid:d.solid||null});
       r.q.copy(quatFromDeg(d.rot||[0,0,0]));
       counts[d.key]=Math.max(counts[d.key]??-1,d.n); scene.add(r.mesh); objs.push(r);
     });
@@ -855,8 +898,8 @@ export function mountViewport(el){
   actions.undo=()=>history.undo();
   actions.redo=()=>history.redo();
 
-  // Mausrad: Zoomrichtung umgekehrt (zum Zurücksetzen INVERT_WHEEL auf false stellen); Pinch auf dem iPad bleibt unverändert
-  const INVERT_WHEEL=true;
+  // Mausrad: Standardrichtung (zum Umkehren INVERT_WHEEL auf true stellen); Pinch auf dem iPad bleibt unverändert
+  const INVERT_WHEEL=false;
   dom.addEventListener('wheel',e=>{
     if(!INVERT_WHEEL||e.inv) return;
     e.stopImmediatePropagation(); e.preventDefault();

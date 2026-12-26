@@ -3,7 +3,9 @@ import {actions} from './commands.js';
 addEventListener('keydown',e=>{
   if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
-  if(mod&&k==='z'){e.preventDefault();(e.shiftKey?actions.redo:actions.undo)?.();}
+  if(mod&&k==='j'){e.preventDefault(); actions.joinObjects?.();}
+  else if(mod&&k==='a'){e.preventDefault(); actions.openApply?.();}
+  else if(mod&&k==='z'){e.preventDefault();(e.shiftKey?actions.redo:actions.undo)?.();}
   else if(mod&&k==='y'){e.preventDefault();actions.redo?.();}
   else if(mod&&k==='s'){e.preventDefault();actions.projSave?.();}
   else if(state.mode==='edit'&&e.altKey&&e.code==='KeyA'){e.preventDefault();actions.deselect?.();}

@@ -10,6 +10,15 @@ export function mountProperties(el){
   const fi=document.createElement('input'); fi.type='file'; fi.accept='image/jpeg,image/png,.jpg,.jpeg,.png'; fi.hidden=true; document.body.appendChild(fi);
   fi.onchange=()=>{actions.linkImage?.(fi.files[0]); fi.value='';};
   const cur=()=>{const o=state.objects.find(x=>x.id===state.activeId); return o?state.materials.find(m=>m.id===o.mat)||null:null;};
+  const solidObj=()=>state.objects.find(x=>x.id===state.activeId);
+  const modHtml=()=>{
+    const o=solidObj(); if(!o) return '';
+    const s=o.solid;
+    return `<h2>${t('panel.mod')}</h2><div class="body">`+(!s?`<button data-a="sadd">＋ Solidify</button>`:
+      `<div class="matrow"><span class="imgname">Solidify</span><button data-a="sdel" title="${t('mod.remove')}">✕</button></div>
+      <div class="field"><label>${t('mod.thick')}</label><input type="number" data-s="t" step="0.01" min="0" value="${s.t}"><span>m</span></div>
+      <div class="field"><label>${t('mod.dir')}</label><select data-s="off">${[[-1,'mod.in'],[0,'mod.mid'],[1,'mod.out']].map(([v,k])=>`<option value="${v}"${s.off===v?' selected':''}>${t(k)}</option>`).join('')}</select><span></span></div>`)+`</div>`;
+  };
   const draw=()=>{
     const m=cur();
     el.innerHTML=`<h2>${t('panel.material')}</h2><div class="body">`+(!m?`<div class="hint">${t('mat.none')}</div>`:
@@ -20,7 +29,7 @@ export function mountProperties(el){
       ['transparency','gloss'].map(k=>`<div class="field"><label>${t(k==='gloss'?'mat.gloss':'mat.opacity')}</label>
         <input type="range" min="0" max="1" step="0.01" data-k="${k}" value="${m[k]}"><output>${fmt2(m[k])}</output></div>`).join('')+
       `<div class="imgrow"><label>${t('mat.image')}</label><span class="imgname">${m.image?esc(m.image):'–'}</span>
-        <button data-a="mimg" title="${t('mat.link')}">…</button>${m.image?`<button data-a="mimgx" title="${t('mat.unlink')}">✕</button>`:''}</div>`)+`</div>`;
+        <button data-a="mimg" title="${t('mat.link')}">…</button>${m.image?`<button data-a="mimgx" title="${t('mat.unlink')}">✕</button>`:''}</div>`)+`</div>`+modHtml();
     const i=el.querySelector('.rn'); if(i){i.focus(); i.select();}
   };
   const commit=inp=>{
@@ -34,11 +43,20 @@ export function mountProperties(el){
     if(k!=='color') e.target.nextElementSibling.value=fmt2(v);
   };
   el.onchange=e=>{
+    const sk=e.target.dataset.s,o=solidObj();
+    if(sk){
+      const v=parseFloat(String(e.target.value).replace(',','.'));
+      if(o?.solid&&Number.isFinite(v)) actions.setSolid?.({...o.solid,[sk]:sk==='t'?Math.max(0,v):v});
+      return;
+    }
     const k=e.target.dataset.k,m=cur(); if(!k||!m) return;
     if(k==='sel') actions.assignMaterial?.(+e.target.value); else actions.matCommit?.(m.id);
   };
   el.onclick=e=>{
-    const a=e.target.closest('button')?.dataset.a; if(!a||!cur()) return;
+    const a=e.target.closest('button')?.dataset.a;
+    if(a==='sadd'){actions.setSolid?.({t:.05,off:-1}); return;}
+    if(a==='sdel'){actions.setSolid?.(null); return;}
+    if(!a||!cur()) return;
     if(a==='mnew') actions.newMaterial?.();
     else if(a==='mren'){rename=true; draw();}
     else if(a==='mimg') fi.click();
