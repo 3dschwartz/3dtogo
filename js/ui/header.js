@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v24';
+const VERSION='v25';
 const FILE_ITEMS=['new','open','save','export','import','rename','img'];
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];

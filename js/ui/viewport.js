@@ -288,6 +288,13 @@ export function mountViewport(el){
   const pivotOf=o=>o.array?centroid(o.em).add(o.mesh.position):o.mesh.position;
   const centerObjs=rs=>rs.reduce((c,o)=>c.add(pivotOf(o)),new THREE.Vector3()).divideScalar(rs.length);
   function mat9(q){return new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)).toArray();}
+  // Eingelesene Bilder sind in jeder Ansicht als Bild sichtbar (außer Material/Licht: unbeleuchtet); ausblenden über Ebene oder 👁
+  function flatOf(m){
+    const f=m.flat||(m.flat=new THREE.MeshBasicMaterial({...po,toneMapped:false}));
+    if(f.map!==m.tex){f.map=m.tex; f.needsUpdate=true;}
+    f.color.set(m.color); f.opacity=m.three.opacity; f.transparent=m.three.transparent; f.depthWrite=m.three.depthWrite;
+    return f;
+  }
   function sync(){
     const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid';
     if(active){flush(); refresh();}
@@ -298,7 +305,8 @@ export function mountViewport(el){
       if(wantSolid(o)!==o.shown) rebuildGeo(o);
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.wire.visible=sw; o.base.visible=sw; o.nlines.visible=nm;
-      const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?solid:mt.three; o.mesh.material.visible=!sw;
+      const mt=matOf(o),img=o.key==='o.image'&&!!mt.tex;
+      o.mesh.material=img?(nm||so||sw?flatOf(mt):mt.three):nm?orient:(so||sw)?solid:mt.three; o.mesh.material.visible=img||!sw;
     });
     const sr=selRecs(),op=[],oc=[];
     if(!edit) sr.forEach(o=>{op.push(...o.mesh.position.toArray()); oc.push(...(o===active?OBJ_ACT:OBJ_SEL));});

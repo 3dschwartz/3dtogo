@@ -59,7 +59,7 @@ body{position:fixed;inset:0;overscroll-behavior:none}
 .vf{--h:26px;position:absolute;inset:0;display:grid;place-items:center;font-size:11px;color:#ddd;background:rgba(60,60,60,.92);border:1px solid #888;backface-visibility:hidden;cursor:pointer}
 .vf:hover{background:var(--bg-active)}
 #side{overflow-x:hidden;min-width:0}
-#side .panel{min-width:250px}
+#side .panel{min-width:220px;padding-right:12px}   /* Abstand zur Bildlaufleiste */
 body.side-closed #main{--sw:0px}
 @media (max-width:760px){#main{--sw:0px}body.side-open #main{--sw:250px}}
 #sidetab{position:absolute;z-index:6;right:var(--sw);top:50%;transform:translateY(-50%);width:20px;min-height:72px;height:72px;padding:0;border-radius:6px 0 0 6px;background:var(--bg-panel);border:1px solid var(--line);border-right:0;transition:right .18s}
