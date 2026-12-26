@@ -911,6 +911,19 @@ export function mountViewport(el){
     history.push({undo:()=>{detach(r); applySel(sb);},redo:()=>{attach(r); applySel(sa);}});
   };
 
+  actions.addMeshes=list=>{   // Import: Netze als neue Objekte mit einfachem Material, ein Undo-Schritt
+    const sb=selSnap();
+    const cs=list.map(d=>{
+      const c=new THREE.Box3().setFromPoints(d.v.map(p=>new THREE.Vector3(...p))).getCenter(new THREE.Vector3());
+      const m=newMaterial({label:d.name,color:d.color,transparency:d.transparency,gloss:d.gloss});
+      const r=makeObject('o.cube',new EditMesh(d.v.map(p=>[p[0]-c.x,p[1]-c.y,p[2]-c.z]),d.f),c,m.id);
+      r.label=d.name; return r;
+    });
+    objs.forEach(o=>{o.sel=false;}); cs.forEach(r=>{r.sel=true; attach(r);}); activate(cs[cs.length-1]); syncList();
+    const sa=selSnap();
+    history.push({undo:()=>{cs.forEach(detach); applySel(sb);},redo:()=>{cs.forEach(attach); applySel(sa);}});
+  };
+
   // Projekt lesen/setzen (Datei, Autosave): interne Form = Three-Achsen; die Umrechnung auf Blender-Achsen macht core/project.js
   const defaultData=()=>{
     const c=cube(1);
