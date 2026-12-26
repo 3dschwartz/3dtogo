@@ -13,15 +13,16 @@ export function mountProperties(el){
   const solidObj=()=>state.objects.find(x=>x.id===state.activeId);
   const modHtml=()=>{
     const o=solidObj(); if(!o) return '';
-    const s=o.solid;
-    return `<h2>${t('panel.mod')}</h2><div class="body">`+(!s?`<button data-a="sadd">＋ Solidify</button>`:
-      `<div class="matrow"><span class="imgname">Solidify</span><button data-a="sdel" title="${t('mod.remove')}">✕</button></div>
-      <div class="field"><label>${t('mod.thick')}</label><input type="number" data-s="t" step="0.01" min="0" value="${s.t}"><span>m</span></div>
-      <div class="field"><label>${t('mod.dir')}</label><input type="range" min="-1" max="1" step="0.01" data-s="off" value="${s.off}"><output>${fmt2(s.off)}</output></div>`)+arrHtml(o.array)+`</div>`;
+    const keys=(o.order||['solid','array']).filter(k=>o[k]);
+    const head=(k,i)=>`<div class="matrow modhead"><span class="imgname">${k==='solid'?'Solidify':'Array'}</span>`+
+      [[-1,'▲','mod.up',i===0],[1,'▼','mod.down',i===keys.length-1]].map(([d,c,l,off])=>`<button data-a="mmove" data-m="${k}" data-d="${d}" title="${t(l)}"${off?' disabled':''}>${c}</button>`).join('')+
+      `<button data-a="mapply" data-m="${k}">${t('mod.apply')}</button><button data-a="${k==='solid'?'sdel':'adel'}" title="${t('mod.remove')}">✕</button></div>`;
+    return `<h2>${t('panel.mod')}</h2><div class="body">`+keys.map((k,i)=>head(k,i)+(k==='solid'?solidHtml(o.solid):arrHtml(o.array))).join('')+
+      (o.solid?'':`<button data-a="sadd">＋ Solidify</button>`)+(o.array?'':`<button data-a="aadd">＋ Array</button>`)+`</div>`;
   };
-  const arrHtml=a=>!a?`<button data-a="aadd">＋ Array</button>`:
-    `<div class="matrow"><span class="imgname">Array</span><button data-a="adel" title="${t('mod.remove')}">✕</button></div>
-    <div class="field"><label>${t('mod.count')}</label><input type="number" data-r="n" step="1" min="1" max="100" value="${a.n}"><span></span></div>`+
+  const solidHtml=s=>`<div class="field"><label>${t('mod.thick')}</label><input type="number" data-s="t" step="0.01" min="0" value="${s.t}"><span>m</span></div>
+    <div class="field"><label>${t('mod.dir')}</label><input type="range" min="-1" max="1" step="0.01" data-s="off" value="${s.off}"><output>${fmt2(s.off)}</output></div>`;
+  const arrHtml=a=>`<div class="field"><label>${t('mod.count')}</label><input type="number" data-r="n" step="1" min="1" max="100" value="${a.n}"><span></span></div>`+
     ['rel','off'].map(g=>[0,1,2].map(i=>`<div class="field"><label>${t('mod.'+g)} ${'XYZ'[i]}</label><input type="number" data-r="${g}" data-i="${i}" step="0.1" value="${a[g][i]}"><span>${g==='off'?'m':''}</span></div>`).join('')).join('');
   const draw=()=>{
     const m=cur();
@@ -67,6 +68,9 @@ export function mountProperties(el){
   };
   el.onclick=e=>{
     const a=e.target.closest('button')?.dataset.a;
+    const md=e.target.closest('button')?.dataset;
+    if(a==='mmove'){actions.moveMod?.(md.m,+md.d); return;}
+    if(a==='mapply'){actions.applyMod?.(md.m); return;}
     if(a==='sadd'){actions.setSolid?.({t:.05,off:-1}); return;}
     if(a==='sdel'){actions.setSolid?.(null); return;}
     if(a==='aadd'){actions.setArray?.({n:2,rel:[1,0,0],off:[0,0,0]}); return;}

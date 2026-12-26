@@ -9,8 +9,7 @@ import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
-import {solidify} from '../core/solidify.js';
-import {array} from '../core/array.js';
+import {ORDER,fullOrder,modKeys,applyOne,evalMods} from '../core/modifiers.js';
 import {effVis,effLock} from '../core/layers.js';
 
 // Farben nach Blender-Vorgabe: Elemente orange, aktives Element weiß; Objektumriss dunkelorange, aktives Objekt hellorange
@@ -183,7 +182,8 @@ export function mountViewport(el){
   function rebuildGeo(r){
     r.shown=wantSolid(r);
     let src=r.em;
-    if(r.shown){if(r.solid) src=solidify(src,r.solid); if(r.array) src=array(src,r.array);}
+    if(r.shown) src=evalMods(src,r);
+    r.base.geometry.dispose(); r.base.geometry=buf(r.shown?r.em.edges.flatMap(([a,b])=>[...r.em.v[a],...r.em.v[b]]):[]);   // Ursprungsnetz
     r.mesh.geometry.dispose(); r.mesh.geometry=src.geometry();
     const ep=src.edges.flatMap(([a,b])=>[...src.v[a],...src.v[b]]);
     r.wire.geometry.dispose(); r.wire.geometry=buf(ep);
@@ -191,7 +191,7 @@ export function mountViewport(el){
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
   function syncList(){   // Objektliste für das Ebenen-Fenster; setzt auch selObj (irgendein Objekt gewählt)
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId,solid:o.solid||null,array:o.array||null})),
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId,solid:o.solid||null,array:o.array||null,order:fullOrder(o)})),
          activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
   // Materialien (gemeinsam nutzbar): Farbe, Transparenz, Glanz und optional ein verknüpftes Bild (einfache Auto-Projektion, kein aufwendiges Mapping).
@@ -217,9 +217,10 @@ export function mountViewport(el){
     const mesh=new THREE.Mesh(emesh.geometry(),m.three);
     mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos); mesh.layers.enable(1);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,q:new THREE.Quaternion(),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),visible:true,locked:false,sel:false};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,q:new THREE.Quaternion(),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),base:mkL(0xff8c1a),visible:true,locked:false,sel:false,order:[...ORDER],m:null};
+    r.base.material.depthTest=false; r.base.renderOrder=2;
     if(meta) Object.assign(r,meta);
-    mesh.userData.rec=r; rebuildGeo(r); return r;
+    r.m=r.m?[...r.m]:mat9(r.q); mesh.userData.rec=r; rebuildGeo(r); return r;
   }
   function activate(r){
     if(active===r) return;
@@ -273,7 +274,20 @@ export function mountViewport(el){
     gpts.geometry=pts.geometry; gfsel.geometry=fsel.geometry;
   }
   const centerW=()=>{const c=new THREE.Vector3(); S.v.forEach(i=>c.add(new THREE.Vector3(...em.v[i]))); return c.divideScalar(S.v.size).add(obj.position);};
-  const centerObjs=rs=>rs.reduce((c,o)=>c.add(o.mesh.position),new THREE.Vector3()).divideScalar(rs.length);
+  // Schwerpunkt des Ursprungsnetzes (flächengewichtet, ohne Flächen: Punktmittel)
+  const centroid=m=>{
+    const s=new THREE.Vector3(),tri=new THREE.Triangle(),mid=new THREE.Vector3(); let area=0;
+    m.f.forEach(f=>{for(let i=1;i<f.length-1;i++){
+      tri.set(...[f[0],f[i],f[i+1]].map(j=>new THREE.Vector3(...m.v[j])));
+      const a=tri.getArea(); s.addScaledVector(tri.getMidpoint(mid),a); area+=a;
+    }});
+    if(area>1e-12) return s.divideScalar(area);
+    m.v.forEach(p=>s.add(mid.set(...p))); return s.divideScalar(m.v.length||1);
+  };
+  // Drehpunkt je Objekt: Ursprung, mit Array der Schwerpunkt des Ursprungsobjekts
+  const pivotOf=o=>o.array?centroid(o.em).add(o.mesh.position):o.mesh.position;
+  const centerObjs=rs=>rs.reduce((c,o)=>c.add(pivotOf(o)),new THREE.Vector3()).divideScalar(rs.length);
+  function mat9(q){return new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)).toArray();}
   function sync(){
     const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid';
     if(active){flush(); refresh();}
@@ -283,7 +297,7 @@ export function mountViewport(el){
     objs.forEach(o=>{
       if(wantSolid(o)!==o.shown) rebuildGeo(o);
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
-      o.wire.visible=sw; o.nlines.visible=nm;
+      o.wire.visible=sw; o.base.visible=sw; o.nlines.visible=nm;
       const mt=matOf(o); o.mesh.material=nm?orient:(so||sw)?solid:mt.three; o.mesh.material.visible=!sw;
     });
     const sr=selRecs(),op=[],oc=[];
@@ -325,7 +339,7 @@ export function mountViewport(el){
   const snap=r=>({v:r.em.v.map(p=>[...p]),f:r.em.f.map(f=>[...f]),e:r.em.edges.map(x=>[...x])});
   const restore=(r,s)=>{r.em.set(s.v.map(p=>[...p]),s.f.map(f=>[...f]),s.e.map(x=>[...x])); clearSel(); changed(r);};
   const setPos=(r,idx,arr)=>{idx.forEach((i,k)=>{r.em.v[i]=[...arr[k]];}); changed(r);};
-  const restoreT=(c,p,v,q)=>{c.r.mesh.position.copy(p); if(q) c.r.q.copy(q); c.idx.forEach((i,k)=>{c.r.em.v[i]=[...v[k]];}); rebuildGeo(c.r); set({tick:performance.now()});};
+  const restoreT=(c,p,v,q,m)=>{c.r.mesh.position.copy(p); if(q) c.r.q.copy(q); if(m) c.r.m=[...m]; c.idx.forEach((i,k)=>{c.r.em.v[i]=[...v[k]];}); rebuildGeo(c.r); set({tick:performance.now()});};
   const shift=(r,idx,a,t)=>{
     if(idx){idx.forEach(i=>{for(let j=0;j<3;j++) r.em.v[i][j]+=a.getComponent(j)*t;}); changed(r);}
     else{r.mesh.position.addScaledVector(a,t); set({tick:performance.now()});}
@@ -392,13 +406,14 @@ export function mountViewport(el){
     return rc.ray.intersectPlane(pl,new THREE.Vector3());
   };
   const getTargets=()=>(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
-    .map(t=>({r:t.r,idx:t.idx,q:t.r.q.clone(),p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
+    .map(t=>({r:t.r,idx:t.idx,q:t.r.q.clone(),m:[...t.r.m],p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
   // Wendet eine Transformation auf die Ziele an: Verschieben (a,t) oder xf (Drehen/Skalieren um den Drehpunkt c)
   function applyTargets(ts,c,edit,xf,a,t,dq){
     const V3=THREE.Vector3;
     ts.forEach(q=>{
       const pv=edit?c.clone().sub(q.p):new V3();   // Drehpunkt für die Punkte (Objektkoordinaten)
       if(!edit&&dq) q.r.q.copy(q.q).premultiply(dq);   // Objekt merkt sich die Gesamtdrehung
+      if(!edit&&xf) q.r.m=[[1,0,0],[0,1,0],[0,0,1]].flatMap((_,j)=>xf(new V3(...q.m.slice(j*3,j*3+3))).toArray());
       if(!edit) q.r.mesh.position.copy(xf?c.clone().add(xf(q.p.clone().sub(c))):q.p.clone().addScaledVector(a,t));
       if(xf) q.idx.forEach((i,k)=>{q.r.em.v[i]=xf(new V3(...q.v[k]).sub(pv)).add(pv).toArray();});
       else if(edit) q.idx.forEach((i,k)=>{q.r.em.v[i]=q.v[k].map((x,j)=>x+a.getComponent(j)*t);});
@@ -446,8 +461,8 @@ export function mountViewport(el){
     if(!drag) return;
     controls.enabled=true; const d=drag; drag=null;
     if(Math.abs(d.total)<1e-6) return;
-    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
-    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v,c.q)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q))});
+    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),m:[...c.r.m],v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v,c.q,c.m)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q,after[k].m))});
   };
 
   // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen, die Ansicht bleibt dabei stehen; gewählt wird alles im Rahmen, auch Verdecktes
@@ -654,8 +669,8 @@ export function mountViewport(el){
     if(!state.median) return;
     const edit=state.mode==='edit',ts=getTargets();
     applyTargets(ts,edit?centerW():centerObjs(selRecs()),edit,xf,null,0,dq);
-    const after=ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),v:c.idx.map(i=>[...c.r.em.v[i]])}));
-    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v,c.q)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q))});
+    const after=ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),m:[...c.r.m],v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v,c.q,c.m)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q,after[k].m))});
   };
   actions.rotateBy=(axis,deg)=>{
     if(!Number.isFinite(deg)||Math.abs(deg)<1e-9) return;
@@ -731,8 +746,9 @@ export function mountViewport(el){
       const nl=`${base}.${String(k).padStart(3,'0')}`; used.add(nl); return nl;
     };
     const cs=rs.map(r=>{
-      const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId);
-      c.q.copy(r.q); c.layer=r.layer; if(r.solid||r.array){c.solid=r.solid?{...r.solid}:null; c.array=r.array?structuredClone(r.array):null; rebuildGeo(c);} if(r.label) c.label=nextLabel(r.label); return c;
+      const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId,
+        {q:r.q.clone(),m:r.m,order:fullOrder(r),solid:r.solid?{...r.solid}:null,array:r.array?structuredClone(r.array):null});
+      c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
     });
     objs.forEach(o=>{o.sel=false;}); cs.forEach(c=>{c.sel=true; attach(c);}); activate(cs[cs.length-1]); syncList();
     set({tool:'move'});
@@ -760,40 +776,43 @@ export function mountViewport(el){
     if(state.mode==='edit') return;
     const cs=selRecs().map(r=>{
       const c={r,idx:r.em.v.map((_,i)=>i)},p=r.mesh.position,q=r.q;
-      const b={p:p.clone(),q:q.clone(),v:r.em.v.map(x=>[...x])},a={p:p.clone(),q:q.clone(),v:b.v};
+      const b={p:p.clone(),q:q.clone(),m:[...r.m],v:r.em.v.map(x=>[...x])},a={p:p.clone(),q:q.clone(),m:[...r.m],v:b.v};
       if(kind!=='rot'){a.v=b.v.map(x=>x.map((n,k)=>n+p.getComponent(k))); a.p.set(0,0,0);}
+      if(kind==='rot') a.m=new THREE.Matrix3().fromArray(mat9(q)).invert().multiply(new THREE.Matrix3().fromArray(r.m)).toArray();   // Skalierung bleibt
+      if(kind==='all') a.m=mat9(new THREE.Quaternion());
       if(kind!=='loc') a.q.identity();
       return {c,a,b};
     });
     if(!cs.length) return;
-    const put=k=>cs.forEach(x=>restoreT(x.c,x[k].p,x[k].v,x[k].q));
+    const put=k=>cs.forEach(x=>restoreT(x.c,x[k].p,x[k].v,x[k].q,x[k].m));
     put('a'); history.push({undo:()=>put('b'),redo:()=>put('a')});
   };
-  actions.setSolid=val=>{
+  const putMod=(r,k,val,order)=>{r[k]=val; r.order=[...order]; rebuildGeo(r); syncList(); set({tick:performance.now()});};
+  const setMod=(k,val)=>{
     const r=active; if(!r) return;
-    const old=r.solid||null;
+    const old=r[k]||null,oo=fullOrder(r);
     if(JSON.stringify(old)===JSON.stringify(val)) return;
-    const put=v=>{r.solid=v; rebuildGeo(r); syncList(); set({tick:performance.now()});};
-    put(val); history.push({undo:()=>put(old),redo:()=>put(val)});
+    const no=!old&&val?[...oo.filter(x=>x!==k),k]:oo;   // neuer Modifikator kommt ans Ende (wie Blender)
+    putMod(r,k,val,no); history.push({undo:()=>putMod(r,k,old,oo),redo:()=>putMod(r,k,val,no)});
   };
-
-  actions.setArray=val=>{
+  actions.setSolid=val=>setMod('solid',val);
+  actions.setArray=val=>setMod('array',val);
+  actions.moveMod=(k,dir)=>{
     const r=active; if(!r) return;
-    const old=r.array||null;
-    if(JSON.stringify(old)===JSON.stringify(val)) return;
-    const put=v=>{r.array=v; rebuildGeo(r); syncList(); set({tick:performance.now()});};
-    put(val); history.push({undo:()=>put(old),redo:()=>put(val)});
+    const keys=modKeys(r),other=keys[keys.indexOf(k)+dir]; if(!r[k]||!other) return;
+    const oo=fullOrder(r),no=oo.map(x=>x===k?other:x===other?k:x);
+    putMod(r,k,r[k],no); history.push({undo:()=>putMod(r,k,r[k],oo),redo:()=>putMod(r,k,r[k],no)});
   };
-  // Ursprung in den Schwerpunkt (flächengewichtet, ohne Flächen: Punktmittel); das Netz bleibt sichtbar am Platz
-  const centroid=m=>{
-    const s=new THREE.Vector3(),tri=new THREE.Triangle(),mid=new THREE.Vector3(); let area=0;
-    m.f.forEach(f=>{for(let i=1;i<f.length-1;i++){
-      tri.set(...[f[0],f[i],f[i+1]].map(j=>new THREE.Vector3(...m.v[j])));
-      const a=tri.getArea(); s.addScaledVector(tri.getMidpoint(mid),a); area+=a;
-    }});
-    if(area>1e-12) return s.divideScalar(area);
-    m.v.forEach(p=>s.add(mid.set(...p))); return s.divideScalar(m.v.length||1);
+  // Anwenden: das Ergebnis dieses Modifikators wird zum Grundnetz, der Modifikator entfällt
+  actions.applyMod=k=>{
+    const r=active; if(!r||!r[k]) return;
+    const sb=selSnap(),before=snap(r),val=r[k],order=fullOrder(r),res=applyOne(r.em,r,k);
+    const after={v:res.v.map(p=>[...p]),f:res.f.map(f=>[...f]),e:res.edges.map(x=>[...x])};
+    const run=()=>{r[k]=null; restore(r,after); syncList();};
+    run(); const sa=selSnap();
+    history.push({undo:()=>{r[k]=val; r.order=[...order]; restore(r,before); syncList(); applySel(sb);},redo:()=>{run(); applySel(sa);}});
   };
+  // Ursprung in den Schwerpunkt; das Netz bleibt sichtbar am Platz
   actions.centerOrigin=()=>{
     const cs=(state.mode==='edit'?(active?[active]:[]):selRecs()).map(r=>{
       const c={r,idx:r.em.v.map((_,i)=>i)},s=centroid(r.em);
@@ -895,7 +914,7 @@ export function mountViewport(el){
     layers:state.layers.map(l=>({...l})),activeLayer:state.activeLayer,animations:[],
     materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,
       image:m.image&&m.imgBytes?{name:m.image,mime:m.imgMime,bytes:m.imgBytes}:null})),
-    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,solid:o.solid?{...o.solid}:null,array:o.array?structuredClone(o.array):null,
+    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,solid:o.solid?{...o.solid}:null,array:o.array?structuredClone(o.array):null,order:fullOrder(o),m:[...o.m],
       pos:o.mesh.position.toArray(),rot:eulerDeg(o.q),v:o.em.v.map(p=>[...p]),e:o.em.edges.map(x=>[...x]),f:o.em.f.map(f=>[...f])}))
   });
   actions.setProject=async P=>{
@@ -911,8 +930,7 @@ export function mountViewport(el){
     mcount=Math.max(-1,...P.materials.filter(m=>m.key==='m.new').map(m=>m.n));
     P.objects.forEach(d=>{
       const emesh=new EditMesh(d.v.map(p=>[...p]),d.f.map(f=>[...f]),d.e.map(x=>[...x]));
-      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked,solid:d.solid||null,array:d.array||null});
-      r.q.copy(quatFromDeg(d.rot||[0,0,0]));
+      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked,solid:d.solid||null,array:d.array||null,order:d.order||[...ORDER],m:d.m||null,q:quatFromDeg(d.rot||[0,0,0])});
       counts[d.key]=Math.max(counts[d.key]??-1,d.n); scene.add(r.mesh); objs.push(r);
     });
     uid=Math.max(0,...P.objects.map(o=>o.id));

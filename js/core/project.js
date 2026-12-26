@@ -5,6 +5,8 @@ export const FILE_VERSION=1;
 const r6=x=>+x.toFixed(6);
 const toB=p=>[r6(p[0]),r6(-p[2]),r6(p[1])];   // Three (Y oben) → Blender (Z oben)
 const fromB=p=>[p[0],p[2],-p[1]];
+// Objektmatrix zwischen Three- und Blender-Achsen umrechnen (spaltenweise)
+const conj=(m,into,out)=>[0,1,2].flatMap(j=>{const e=[0,0,0]; e[j]=1; const x=into(e); return out([0,1,2].map(i=>m[i]*x[0]+m[3+i]*x[1]+m[6+i]*x[2]));});
 const vec3=a=>[0,1,2].map(k=>Number.isFinite(a?.[k])?a[k]:0);
 const ext=mime=>({'image/png':'png','image/jpeg':'jpg'}[mime]||'jpg');
 const mimeOf=path=>/\.png$/i.test(path)?'image/png':'image/jpeg';
@@ -24,6 +26,7 @@ export function pack(P,names={}){
     activeLayer:P.activeLayer??null,
     materials:P.materials.map(m=>({id:m.id,name:nm(names.material,m),key:m.key||null,n:m.n||0,label:m.label||null,color:m.color,transparency:m.transparency,gloss:m.gloss,image:imgPath(m.image),imageName:m.image?m.image.name:null})),
     objects:P.objects.map(o=>({id:o.id,name:nm(names.object,o),key:o.key||null,n:o.n||0,label:o.label||null,layer:o.layer??null,material:o.mat??null,visible:o.visible!==false,locked:!!o.locked,solidify:o.solid||null,array:o.array||null,
+      modifierOrder:o.order||null,matrix:o.m?conj(o.m,fromB,toB).map(r6):null,
       position:toB(o.pos),rotation:o.rot||[0,0,0],vertices:o.v.map(toB),edges:o.e,faces:o.f})),
     animations:P.animations||[]};
   const files={'project.json':[strToU8(JSON.stringify(j,null,1)),{level:6}]};
@@ -56,7 +59,7 @@ export function unpack(u8){
   (j.materials||[]).forEach(m=>P.materials.push({id:m.id,key:m.key||'m.new',n:m.n||0,label:m.label??(m.key?null:(m.name||null)),color:m.color||'#c8c8c8',
     transparency:m.transparency||0,gloss:m.gloss??.3,image:m.image&&z[m.image]?{name:m.imageName||m.image,mime:mimeOf(m.image),bytes:z[m.image]}:null}));
   (j.objects||[]).forEach(o=>P.objects.push({id:o.id,key:o.key||'o.cube',n:o.n||0,label:o.label??(o.key?null:(o.name||null)),layer:o.layer??null,mat:o.material??null,
-    visible:o.visible!==false,locked:!!o.locked,solid:o.solidify&&Number.isFinite(o.solidify.t)?{t:o.solidify.t,off:o.solidify.off||0}:null,array:o.array&&Number.isFinite(o.array.n)?{n:o.array.n,rel:vec3(o.array.rel),off:vec3(o.array.off)}:null,pos:fromB(o.position||[0,0,0]),rot:Array.isArray(o.rotation)&&o.rotation.length===3&&o.rotation.every(Number.isFinite)?o.rotation:[0,0,0],v:(o.vertices||[]).map(fromB),e:(o.edges||[]).map(e=>[...e]),f:(o.faces||[]).map(f=>[...f])}));
+    visible:o.visible!==false,locked:!!o.locked,solid:o.solidify&&Number.isFinite(o.solidify.t)?{t:o.solidify.t,off:o.solidify.off||0}:null,array:o.array&&Number.isFinite(o.array.n)?{n:o.array.n,rel:vec3(o.array.rel),off:vec3(o.array.off)}:null,order:Array.isArray(o.modifierOrder)?o.modifierOrder:null,m:Array.isArray(o.matrix)&&o.matrix.length===9&&o.matrix.every(Number.isFinite)?conj(o.matrix,toB,fromB):null,pos:fromB(o.position||[0,0,0]),rot:Array.isArray(o.rotation)&&o.rotation.length===3&&o.rotation.every(Number.isFinite)?o.rotation:[0,0,0],v:(o.vertices||[]).map(fromB),e:(o.edges||[]).map(e=>[...e]),f:(o.faces||[]).map(f=>[...f])}));
   validate(P);
   return P;
 }
