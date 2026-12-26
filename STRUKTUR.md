@@ -15,4 +15,8 @@
 - transform.js Transformieren-Panel (XYZ, Anwenden) · properties.js Material + Modifikatoren
 - outliner.js Ebenen · projects.js · shading.js · viewcube.js · bottombar.js (Undo/Redo) · numbar.js, statusbar.js, sidetab.js
 
+## js/io
+- exchange.js Import/Export GLB, STL, FBX (actions.projImp3d/projExp*; Objekte anlegen: `addMeshes` in viewport.js) · fbx.js FBX-ASCII-Schreiber
+- Loader/Exporter in lib/three/addons/ (three r187)
+
 `js/lang/` de.js, en.js · `js/platform/storage.js` Speicher · `js/main.js` Start

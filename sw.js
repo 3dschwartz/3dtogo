@@ -1,4 +1,4 @@
-const V='3dtogo-v25';
+const V='3dtogo-v26';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
@@ -40,6 +40,17 @@ const FILES=['./',
 'lib/three/addons/lines/LineSegmentsGeometry.js',
 'lib/three/three.core.js',
 'lib/three/three.module.js',
+'js/io/exchange.js',
+'js/io/fbx.js',
+'lib/three/addons/loaders/GLTFLoader.js',
+'lib/three/addons/loaders/FBXLoader.js',
+'lib/three/addons/loaders/STLLoader.js',
+'lib/three/addons/exporters/GLTFExporter.js',
+'lib/three/addons/exporters/STLExporter.js',
+'lib/three/addons/utils/BufferGeometryUtils.js',
+'lib/three/addons/utils/SkeletonUtils.js',
+'lib/three/addons/curves/NURBSCurve.js',
+'lib/three/addons/curves/NURBSUtils.js',
 'manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V).map(n=>caches.delete(n)))));self.clients.claim();});
