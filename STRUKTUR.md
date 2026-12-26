@@ -17,6 +17,6 @@
 
 ## js/io
 - exchange.js Import/Export GLB, STL, FBX (actions.projImp3d/projExp*; Objekte anlegen: `addMeshes` in viewport.js) · fbx.js FBX-ASCII-Schreiber
-- Loader/Exporter in lib/three/addons/ (three r187)
+- Loader/Exporter in lib/three/addons/ (three r187; Draco-/Meshopt-Decoder in addons/libs/)
 
 `js/lang/` de.js, en.js · `js/platform/storage.js` Speicher · `js/main.js` Start

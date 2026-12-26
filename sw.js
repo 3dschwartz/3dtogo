@@ -1,4 +1,4 @@
-const V='3dtogo-v26';
+const V='3dtogo-v27';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
@@ -51,6 +51,11 @@ const FILES=['./',
 'lib/three/addons/utils/SkeletonUtils.js',
 'lib/three/addons/curves/NURBSCurve.js',
 'lib/three/addons/curves/NURBSUtils.js',
+'lib/three/addons/loaders/DRACOLoader.js',
+'lib/three/addons/libs/meshopt_decoder.module.js',
+'lib/three/addons/libs/draco/gltf/draco_decoder.js',
+'lib/three/addons/libs/draco/gltf/draco_decoder.wasm',
+'lib/three/addons/libs/draco/gltf/draco_wasm_wrapper.js',
 'manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V).map(n=>caches.delete(n)))));self.clients.claim();});

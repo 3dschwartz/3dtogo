@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
 import {STLExporter} from 'three/addons/exporters/STLExporter.js';
@@ -14,6 +16,10 @@ import {t} from '../core/i18n.js';
 import {toFbx} from './fbx.js';
 // Austausch mit GLB, STL, FBX. Intern Meter, Y oben; STL wird wie in Blender mit Z oben gelesen/geschrieben.
 const fail=e=>alert(t('proj.err')+' '+(e&&e.message||e));
+
+// GLB-Leser mit Decodern für komprimierte Netze (Draco, Meshopt), lokal und damit offline
+const draco=new DRACOLoader().setDecoderPath(new URL('../../lib/three/addons/libs/draco/gltf/',import.meta.url).href);
+const gltf=new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
 
 // three-Objektbaum → einfache Netze; gleiche Punkte werden verschweißt
 function collect(root,name){
@@ -45,7 +51,7 @@ actions.projImp3d=async()=>{
   try{
     const ext=file.name.split('.').pop().toLowerCase(),name=file.name.replace(/\.[^.]+$/,''),buf=file.bytes.buffer;
     let root;
-    if(ext==='glb') root=(await new GLTFLoader().parseAsync(buf,'')).scene;
+    if(ext==='glb') root=(await gltf.parseAsync(buf,'')).scene;
     else if(ext==='fbx'){
       const g=new FBXLoader().parse(buf,'');
       root=new THREE.Group(); root.add(g); root.scale.setScalar((g.userData.unitScaleFactor||1)/100);
