@@ -4,8 +4,8 @@ import {actions} from '../core/commands.js';
 const T=[['move','✥'],['rotate','⟳'],['scale','⤢']];
 const E=[['slide','⇆']];   // Werkzeug nur im Bearbeitungsmodus
 const A=[['face','▱','act.face','makeFace'],['edge','⟋','act.edge','makeEdge'],['dup','⧉','act.dup','duplicate'],
-         ['extrude','⇪','act.extrude','extrude'],['subdiv','⊞','act.subdiv','subdivide'],['connect','⟍','act.connect','connect']];
-const O=[['odup','⧉','act.odup','duplicateObjects'],['join','⧓','act.join','joinObjects']];   // Aktionen im Objektmodus
+         ['extrude','⇪','act.extrude','extrude'],['subdiv','⊞','act.subdiv','subdivide'],['connect','⟍','act.connect','connect'],['flip','⇅','act.flip','flipNormals']];
+const O=[['odup','⧉','act.odup','duplicateObjects'],['join','⧓','act.join','joinObjects'],['flip','⇅','act.flip','flipNormals']];   // Aktionen im Objektmodus
 // Linke Leiste: der Griff » klappt die Namen aus und wieder ein (kein automatisches Einklappen)
 export function mountToolbar(el){
   let open=false;

@@ -9,7 +9,7 @@ import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
-import {ORDER,fullOrder,modKeys,applyOne,evalMods} from '../core/modifiers.js';
+import {applyOne,evalMods} from '../core/modifiers.js';
 import {effVis,effLock} from '../core/layers.js';
 import {createVR} from './vr.js';
 import {t} from '../core/i18n.js';
@@ -77,13 +77,29 @@ export function mountViewport(el){
   const head=new THREE.DirectionalLight(0xffffff,1.2); head.position.set(4,8,5); studio.add(head);
   scene.add(studio);
   const lit=new THREE.Group();
-  lit.add(new THREE.AmbientLight(0xffffff,.3));
+  const amb=new THREE.AmbientLight(0xffffff,.3); lit.add(amb);
   const sun=new THREE.DirectionalLight(0xfff2dd,3); sun.position.set(-4,8,3); sun.castShadow=true;
   Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.5,far:30});
-  sun.shadow.mapSize.set(1024,1024); sun.shadow.normalBias=.02; lit.add(sun);
+  sun.shadow.mapSize.setScalar(coarse?1024:2048); sun.shadow.normalBias=.02; lit.add(sun);
   const floor=new THREE.Mesh(new THREE.PlaneGeometry(20,20),new THREE.ShadowMaterial({opacity:.4}));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; lit.add(floor);
   scene.add(lit);
+
+  // Rendered-Ansicht (Eevee-ähnlich): prozedurale Studio-Umgebung für Reflexionen und indirektes Licht, erst bei Bedarf erzeugt
+  let envTex=null;
+  const envMap=()=>{
+    if(envTex) return envTex;
+    const s=new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,
+      vertexShader:'varying vec3 p; void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:'varying vec3 p; void main(){float h=normalize(p).y; vec3 c=h>0.?mix(vec3(.75,.78,.82),vec3(.25,.4,.7),sqrt(h)):mix(vec3(.3,.27,.24),vec3(.08),sqrt(-h)); gl_FragColor=vec4(c,1.);}'})));
+    [[-12,18,9,6],[20,8,-6,3],[-6,6,-20,2]].forEach(([x,y,z,i])=>{   // Softboxen
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshBasicMaterial({color:new THREE.Color(i,i,i),side:THREE.DoubleSide}));
+      m.position.set(x,y,z); m.lookAt(0,0,0); s.add(m);
+    });
+    const g=new THREE.PMREMGenerator(renderer); envTex=g.fromScene(s,.03).texture; g.dispose();
+    return envTex;
+  };
 
   // Materialien: solid (einheitlich grau), orient (Normalen: blau = Vorderseite, rot = Rückseite, beleuchtet), je Objekt ein eigenes
   const po={polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:THREE.DoubleSide};
@@ -146,7 +162,6 @@ export function mountViewport(el){
   // Objekt-Umriss (Blender-Konvention): Silhouette der gewählten Objekte per Maske + Kantenerkennung, unabhängig von der Pixeldichte
   const rt=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true});
   rt.texture.minFilter=rt.texture.magFilter=THREE.NearestFilter;
-  const mBlack=new THREE.MeshBasicMaterial({color:0x000000,side:THREE.DoubleSide});
   const mRed=new THREE.MeshBasicMaterial({color:0xff0000,side:THREE.DoubleSide});
   const mGreen=new THREE.MeshBasicMaterial({color:0x00ff00,side:THREE.DoubleSide});
   const quadMat=new THREE.ShaderMaterial({
@@ -180,7 +195,7 @@ export function mountViewport(el){
   const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear(); act.v=act.e=act.f=null;};
   const selRecs=()=>objs.filter(o=>o.sel);
   // Modifikator nur in der Anzeige; das bearbeitete Objekt zeigt im Bearbeitungsmodus das Grundnetz (Auswahl/Picking)
-  const wantSolid=r=>!!(r.solid||r.array)&&!(state.mode==='edit'&&r===active);
+  const wantSolid=r=>r.mods.length>0&&!(state.mode==='edit'&&r===active);
   function rebuildGeo(r){
     r.shown=wantSolid(r);
     let src=r.em;
@@ -193,7 +208,7 @@ export function mountViewport(el){
   }
   const changed=(r=active)=>{rebuildGeo(r); set({tick:performance.now()});};
   function syncList(){   // Objektliste für das Ebenen-Fenster; setzt auch selObj (irgendein Objekt gewählt)
-    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId,solid:o.solid||null,array:o.array||null,order:fullOrder(o)})),
+    set({objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,visible:o.visible,locked:o.locked,sel:o.sel,act:o===active,mat:o.matId,mods:o.mods})),
          activeId:active?active.id:null,selObj:objs.some(o=>o.sel)});
   }
   // Materialien (gemeinsam nutzbar): Farbe, Transparenz, Glanz und optional ein verknüpftes Bild (einfache Auto-Projektion, kein aufwendiges Mapping).
@@ -219,7 +234,7 @@ export function mountViewport(el){
     const mesh=new THREE.Mesh(emesh.geometry(),m.three);
     mesh.castShadow=mesh.receiveShadow=true; mesh.position.copy(pos); mesh.layers.enable(1);
     const mkL=c=>{const l=new THREE.LineSegments(buf([]),new THREE.LineBasicMaterial({color:c})); mesh.add(l); return l;};
-    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,q:new THREE.Quaternion(),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),base:mkL(0xff8c1a),visible:true,locked:false,sel:false,order:[...ORDER],m:null};
+    const r={id:++uid,layer:state.activeLayer,label:null,key:k,n:counts[k]=(counts[k]??-1)+1,em:emesh,mesh,matId:m.id,q:new THREE.Quaternion(),wire:mkL(0xdddddd),nlines:mkL(0x00e5ff),base:mkL(0xff8c1a),visible:true,locked:false,sel:false,mods:[],m:null};
     r.base.material.depthTest=false; r.base.renderOrder=2;
     if(meta) Object.assign(r,meta);
     r.m=r.m?[...r.m]:mat9(r.q); mesh.userData.rec=r; rebuildGeo(r); return r;
@@ -287,7 +302,7 @@ export function mountViewport(el){
     m.v.forEach(p=>s.add(mid.set(...p))); return s.divideScalar(m.v.length||1);
   };
   // Drehpunkt je Objekt: Ursprung, mit Array der Schwerpunkt des Ursprungsobjekts
-  const pivotOf=o=>o.array?centroid(o.em).add(o.mesh.position):o.mesh.position;
+  const pivotOf=o=>o.mods.some(x=>x.type==='array')?centroid(o.em).add(o.mesh.position):o.mesh.position;
   const centerObjs=rs=>rs.reduce((c,o)=>c.add(pivotOf(o)),new THREE.Vector3()).divideScalar(rs.length);
   function mat9(q){return new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)).toArray();}
   // Eingelesene Bilder sind in jeder Ansicht als Bild sichtbar (außer Material/Licht: unbeleuchtet); ausblenden über Ebene oder 👁
@@ -298,11 +313,16 @@ export function mountViewport(el){
     return f;
   }
   function sync(){
-    const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid';
+    const edit=state.mode==='edit'&&!!active, nm=state.shade==='normal', sw=state.shade==='wire', so=state.shade==='solid', ee=state.shade==='eevee';
     if(active){flush(); refresh();}
     grid.visible=axX.visible=axY.visible=state.grid;
     ov.visible=edit&&active.mesh.visible; pts.visible=gpts.visible=state.sel==='vertex'; lines.visible=glines.visible=hasLines;
-    studio.visible=!(state.shade==='licht'||nm); lit.visible=!studio.visible;
+    studio.visible=!(state.shade==='licht'||nm||ee); lit.visible=!studio.visible;
+    scene.environment=ee?envMap():null;
+    renderer.toneMapping=ee?THREE.AgXToneMapping:THREE.NoToneMapping; renderer.toneMappingExposure=1.2;
+    amb.intensity=ee?0:.3; sun.intensity=ee?2.5:3; sun.shadow.radius=ee?4:1;
+    // Overlays (Linien, Punkte, Gizmos) behalten ihre Farben
+    scene.traverse(x=>{if(x.material&&(x.isLine||x.isPoints||x.isLineSegments2||x.material.isMeshBasicMaterial)) x.material.toneMapped=false;});
     objs.forEach(o=>{
       if(wantSolid(o)!==o.shown) rebuildGeo(o);
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
@@ -757,7 +777,7 @@ export function mountViewport(el){
     };
     const cs=rs.map(r=>{
       const c=makeObject(r.key,new EditMesh(r.em.v.map(p=>[...p]),r.em.f.map(f=>[...f]),r.em.edges.map(x=>[...x])),r.mesh.position,r.matId,
-        {q:r.q.clone(),m:r.m,order:fullOrder(r),solid:r.solid?{...r.solid}:null,array:r.array?structuredClone(r.array):null});
+        {q:r.q.clone(),m:r.m,mods:structuredClone(r.mods)});
       c.layer=r.layer; if(r.label) c.label=nextLabel(r.label); return c;
     });
     objs.forEach(o=>{o.sel=false;}); cs.forEach(c=>{c.sel=true; attach(c);}); activate(cs[cs.length-1]); syncList();
@@ -797,30 +817,35 @@ export function mountViewport(el){
     const put=k=>cs.forEach(x=>restoreT(x.c,x[k].p,x[k].v,x[k].q,x[k].m));
     put('a'); history.push({undo:()=>put('b'),redo:()=>put('a')});
   };
-  const putMod=(r,k,val,order)=>{r[k]=val; r.order=[...order]; rebuildGeo(r); syncList(); set({tick:performance.now()});};
-  const setMod=(k,val)=>{
+  const putMods=(r,list)=>{r.mods=structuredClone(list); rebuildGeo(r); syncList(); set({tick:performance.now()});};
+  const editMods=fn=>{   // ändert den Stapel des aktiven Objekts als ein Undo-Schritt
     const r=active; if(!r) return;
-    const old=r[k]||null,oo=fullOrder(r);
-    if(JSON.stringify(old)===JSON.stringify(val)) return;
-    const no=!old&&val?[...oo.filter(x=>x!==k),k]:oo;   // neuer Modifikator kommt ans Ende (wie Blender)
-    putMod(r,k,val,no); history.push({undo:()=>putMod(r,k,old,oo),redo:()=>putMod(r,k,val,no)});
+    const old=structuredClone(r.mods),nv=structuredClone(r.mods);
+    if(fn(nv)===false||JSON.stringify(old)===JSON.stringify(nv)) return;
+    putMods(r,nv); history.push({undo:()=>putMods(r,old),redo:()=>putMods(r,nv)});
   };
-  actions.setSolid=val=>setMod('solid',val);
-  actions.setArray=val=>setMod('array',val);
-  actions.moveMod=(k,dir)=>{
-    const r=active; if(!r) return;
-    const keys=modKeys(r),other=keys[keys.indexOf(k)+dir]; if(!r[k]||!other) return;
-    const oo=fullOrder(r),no=oo.map(x=>x===k?other:x===other?k:x);
-    putMod(r,k,r[k],no); history.push({undo:()=>putMod(r,k,r[k],oo),redo:()=>putMod(r,k,r[k],no)});
-  };
+  actions.addMod=mod=>editMods(l=>{l.push(mod);});   // neuer Modifikator kommt ans Ende (wie Blender)
+  actions.setMod=(i,mod)=>editMods(l=>{if(!l[i]) return false; l[i]=mod;});
+  actions.removeMod=i=>editMods(l=>{l.splice(i,1);});
+  actions.moveMod=(i,d)=>editMods(l=>{if(!l[i]||!l[i+d]) return false; [l[i],l[i+d]]=[l[i+d],l[i]];});
   // Anwenden: das Ergebnis dieses Modifikators wird zum Grundnetz, der Modifikator entfällt
-  actions.applyMod=k=>{
-    const r=active; if(!r||!r[k]) return;
-    const sb=selSnap(),before=snap(r),val=r[k],order=fullOrder(r),res=applyOne(r.em,r,k);
+  actions.applyMod=i=>{
+    const r=active; if(!r||!r.mods[i]) return;
+    const sb=selSnap(),before=snap(r),list=structuredClone(r.mods),res=applyOne(r.em,list[i],r.m),rest=list.filter((_,k)=>k!==i);
     const after={v:res.v.map(p=>[...p]),f:res.f.map(f=>[...f]),e:res.edges.map(x=>[...x])};
-    const run=()=>{r[k]=null; restore(r,after); syncList();};
+    const run=()=>{r.mods=structuredClone(rest); restore(r,after); syncList();};
     run(); const sa=selSnap();
-    history.push({undo:()=>{r[k]=val; r.order=[...order]; restore(r,before); syncList(); applySel(sb);},redo:()=>{run(); applySel(sa);}});
+    history.push({undo:()=>{r.mods=structuredClone(list); restore(r,before); syncList(); applySel(sb);},redo:()=>{run(); applySel(sa);}});
+  };
+  // Normalen wenden: Umlaufrichtung umkehren. Bearbeitungsmodus: gewählte Flächen (ohne Auswahl alle), Objektmodus: gewählte Objekte
+  actions.flipNormals=()=>{
+    if(state.mode==='edit'){
+      if(active&&em.f.length) record(()=>em.f.forEach((f,i)=>{if(!S.f.size||S.f.has(i)) f.reverse();}),true);
+      return;
+    }
+    const rs=selRecs(); if(!rs.length) return;
+    const flip=()=>{rs.forEach(r=>{r.em.f.forEach(f=>f.reverse()); rebuildGeo(r);}); set({tick:performance.now()});};
+    flip(); history.push({undo:flip,redo:flip});
   };
   // Ursprung in den Schwerpunkt; das Netz bleibt sichtbar am Platz
   actions.centerOrigin=()=>{
@@ -951,7 +976,7 @@ export function mountViewport(el){
     layers:state.layers.map(l=>({...l})),activeLayer:state.activeLayer,animations:[],
     materials:[...mats.values()].map(m=>({id:m.id,key:m.key,n:m.n,label:m.label,color:m.color,transparency:m.transparency,gloss:m.gloss,
       image:m.image&&m.imgBytes?{name:m.image,mime:m.imgMime,bytes:m.imgBytes}:null})),
-    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,solid:o.solid?{...o.solid}:null,array:o.array?structuredClone(o.array):null,order:fullOrder(o),m:[...o.m],
+    objects:objs.map(o=>({id:o.id,key:o.key,n:o.n,label:o.label,layer:o.layer,mat:o.matId,visible:o.visible,locked:o.locked,mods:structuredClone(o.mods),m:[...o.m],
       pos:o.mesh.position.toArray(),rot:eulerDeg(o.q),v:o.em.v.map(p=>[...p]),e:o.em.edges.map(x=>[...x]),f:o.em.f.map(f=>[...f])}))
   });
   actions.setProject=async P=>{
@@ -967,7 +992,7 @@ export function mountViewport(el){
     mcount=Math.max(-1,...P.materials.filter(m=>m.key==='m.new').map(m=>m.n));
     P.objects.forEach(d=>{
       const emesh=new EditMesh(d.v.map(p=>[...p]),d.f.map(f=>[...f]),d.e.map(x=>[...x]));
-      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked,solid:d.solid||null,array:d.array||null,order:d.order||[...ORDER],m:d.m||null,q:quatFromDeg(d.rot||[0,0,0])});
+      const r=makeObject(d.key,emesh,new THREE.Vector3(...d.pos),mats.has(d.mat)?d.mat:undefined,{id:d.id,n:d.n,label:d.label,layer:d.layer,visible:d.visible,locked:d.locked,mods:structuredClone(d.mods||[]),m:d.m||null,q:quatFromDeg(d.rot||[0,0,0])});
       counts[d.key]=Math.max(counts[d.key]??-1,d.n); scene.add(r.mesh); objs.push(r);
     });
     uid=Math.max(0,...P.objects.map(o=>o.id));
@@ -1046,14 +1071,14 @@ export function mountViewport(el){
   function outlinePass(){   // Umriss der gewählten Objekte (nur im Objektmodus)
     if(state.mode==='edit') return;
     const sr=selRecs().filter(o=>o.mesh.visible); if(!sr.length) return;
-    const saved=objs.map(o=>o.mesh.material);
-    objs.forEach(o=>{o.mesh.material=o.sel?(o===active?mGreen:mRed):mBlack;});
+    const saved=objs.map(o=>[o.mesh.material,o.mesh.visible]);
+    objs.forEach(o=>{if(o.sel) o.mesh.material=o===active?mGreen:mRed; else o.mesh.visible=false;});
     const bgSave=scene.background; scene.background=null;
     renderer.shadowMap.autoUpdate=false;
     renderer.setRenderTarget(rt); renderer.clear();
     cam.layers.set(1); renderer.render(scene,cam); cam.layers.set(0);
     renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate=true; scene.background=bgSave;
-    objs.forEach((o,i)=>{o.mesh.material=saved[i];});
+    objs.forEach((o,i)=>{[o.mesh.material,o.mesh.visible]=saved[i];});
     renderer.autoClear=false; renderer.render(quadScene,quadCam); renderer.autoClear=true;
   }
   const resize=()=>{

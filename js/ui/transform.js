@@ -4,7 +4,8 @@ import {actions,history} from '../core/commands.js';
 // Transformieren-Panel (wie Blenders N-Panel, unten in der rechten Leiste, ausklappbar). Werte in Blender-Achsen (Z oben).
 // Objektmodus: Position, Drehung (Gesamtdrehung des aktiven Objekts, wird gemerkt) und Abmessungen sind absolut, Verschieben/Skalieren relativ.
 // Bearbeitungsmodus: Drehen um … wirkt relativ auf die gewählten Punkte.
-const ROWS=[['mv','tf.move','0'],['pos','tf.pos',''],['rot','tf.rot','0'],['scl','tf.scale','1'],['dim','tf.dim','']];
+const KEY={mv:'M',rot:'R',scl:'S'};
+const ROWS=[['pos','tf.pos',''],['mv','tf.move','0'],['rot','tf.rot','0'],['scl','tf.scale','1'],['dim','tf.dim','']];
 export function mountTransform(el){
   let open=true,link=false;   // link: eine Eingabe gilt für X, Y und Z
   const absRot=()=>state.mode!=='edit';
@@ -25,7 +26,7 @@ export function mountTransform(el){
       `<div class="tfbar"><button data-a="xyz" class="${link?'active':''}" aria-pressed="${link}" title="${t('tf.link')}">XYZ</button><select data-ap aria-label="${t('tf.applyt')}" title="${t('tf.applyt')}"${state.mode==='edit'?' disabled':''}><option value="">${t('tf.apply')}</option>${[['loc','tf.aloc'],['rot','tf.arot'],['all','tf.aall']].map(([v,k])=>`<option value="${v}">${t(k)}</option>`).join('')}</select></div>`+
       ROWS.map(([k,lab,ph])=>{
         const abs=k==='rot'&&absRot(),label=abs?'tf.rotabs':lab,pl=abs?'':ph;
-        return `<div class="trow"><span class="lab">${t(label)}</span><div class="x3">`+
+        return `<div class="trow"><span class="lab">${KEY[k]?`<b class="tkey">${KEY[k]}</b> `:''}${t(label)}</span><div class="x3">`+
           ['X','Y','Z'].map((a,i)=>`<label><input type="text" inputmode="decimal" data-k="${k}" data-i="${i}" aria-label="${t(label)} ${a}"${pl!==''?` placeholder="${pl}"`:''}><span class="ax ax${i}">${a}</span></label>`).join('')+`</div></div>`;
       }).join('')+`</div>`;
     upd(true);

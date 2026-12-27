@@ -13,12 +13,15 @@ export function mountProperties(el){
   const solidObj=()=>state.objects.find(x=>x.id===state.activeId);
   const modHtml=()=>{
     const o=solidObj(); if(!o) return '';
-    const keys=(o.order||['solid','array']).filter(k=>o[k]);
-    const head=(k,i)=>`<div class="matrow modhead"><span class="imgname">${k==='solid'?'Solidify':'Array'}</span>`+
-      [[-1,'▲','mod.up',i===0],[1,'▼','mod.down',i===keys.length-1]].map(([d,c,l,off])=>`<button data-a="mmove" data-m="${k}" data-d="${d}" title="${t(l)}"${off?' disabled':''}>${c}</button>`).join('')+
-      `<button data-a="mapply" data-m="${k}">${t('mod.apply')}</button><button data-a="${k==='solid'?'sdel':'adel'}" title="${t('mod.remove')}">✕</button></div>`;
-    return `<h2>${t('panel.mod')}</h2><div class="body">`+keys.map((k,i)=>head(k,i)+(k==='solid'?solidHtml(o.solid):arrHtml(o.array))).join('')+
-      (o.solid?'':`<button data-a="sadd">＋ Solidify</button>`)+(o.array?'':`<button data-a="aadd">＋ Array</button>`)+`</div>`;
+    const nr={};
+    const head=(k,i,name)=>`<div class="matrow modhead"><span class="imgname">${name}</span>`+
+      [[-1,'▲','mod.up',i===0],[1,'▼','mod.down',i===o.mods.length-1]].map(([d,c,l,off])=>`<button data-a="mmove" data-d="${d}" title="${t(l)}"${off?' disabled':''}>${c}</button>`).join('')+
+      `<button data-a="mapply">${t('mod.apply')}</button><button data-a="mdel" title="${t('mod.remove')}">✕</button></div>`;
+    return `<h2>${t('panel.mod')}</h2><div class="body">`+o.mods.map((m,i)=>{
+      const n=nr[m.type]??0; nr[m.type]=n+1;
+      const name=(m.type==='solid'?'Solidify':'Array')+(n?'.'+String(n).padStart(3,'0'):'');
+      return `<div data-x="${i}">`+head(m.type,i,name)+(m.type==='solid'?solidHtml(m):arrHtml(m))+`</div>`;
+    }).join('')+`<button data-a="sadd">＋ Solidify</button> <button data-a="aadd">＋ Array</button></div>`;
   };
   const solidHtml=s=>`<div class="field"><label>${t('mod.thick')}</label><input type="number" data-s="t" step="0.01" min="0" value="${s.t}"><span>m</span></div>
     <div class="field"><label>${t('mod.dir')}</label><input type="range" min="-1" max="1" step="0.01" data-s="off" value="${s.off}"><output>${fmt2(s.off)}</output></div>`;
@@ -49,32 +52,27 @@ export function mountProperties(el){
     if(k!=='color') e.target.nextElementSibling.value=fmt2(v);
   };
   el.onchange=e=>{
-    const sk=e.target.dataset.s,o=solidObj();
-    if(sk){
-      const v=parseFloat(String(e.target.value).replace(',','.'));
-      if(o?.solid&&Number.isFinite(v)) actions.setSolid?.({...o.solid,[sk]:sk==='t'?Math.max(0,v):v});
-      return;
-    }
-    const g=e.target.dataset.r;
-    if(g){
+    const sk=e.target.dataset.s,g=e.target.dataset.r;
+    if(sk||g){
+      const x=+e.target.closest('[data-x]').dataset.x,mod=solidObj()?.mods[x];
       let v=parseFloat(String(e.target.value).replace(',','.'));
-      if(!o?.array||!Number.isFinite(v)) return;
-      const a=structuredClone(o.array);
-      if(g==='n') a.n=Math.min(100,Math.max(1,Math.round(v))); else a[g][+e.target.dataset.i]=v;
-      actions.setArray?.(a); return;
+      if(!mod||!Number.isFinite(v)) return;
+      const a=structuredClone(mod);
+      if(sk) a[sk]=sk==='t'?Math.max(0,v):v;
+      else if(g==='n') a.n=Math.min(100,Math.max(1,Math.round(v))); else a[g][+e.target.dataset.i]=v;
+      actions.setMod?.(x,a); return;
     }
     const k=e.target.dataset.k,m=cur(); if(!k||!m) return;
     if(k==='sel') actions.assignMaterial?.(+e.target.value); else actions.matCommit?.(m.id);
   };
   el.onclick=e=>{
     const a=e.target.closest('button')?.dataset.a;
-    const md=e.target.closest('button')?.dataset;
-    if(a==='mmove'){actions.moveMod?.(md.m,+md.d); return;}
-    if(a==='mapply'){actions.applyMod?.(md.m); return;}
-    if(a==='sadd'){actions.setSolid?.({t:.05,off:-1}); return;}
-    if(a==='sdel'){actions.setSolid?.(null); return;}
-    if(a==='aadd'){actions.setArray?.({n:2,rel:[1,0,0],off:[0,0,0]}); return;}
-    if(a==='adel'){actions.setArray?.(null); return;}
+    const md=e.target.closest('button')?.dataset,x=+e.target.closest('[data-x]')?.dataset.x;
+    if(a==='mmove'){actions.moveMod?.(x,+md.d); return;}
+    if(a==='mapply'){actions.applyMod?.(x); return;}
+    if(a==='mdel'){actions.removeMod?.(x); return;}
+    if(a==='sadd'){actions.addMod?.({type:'solid',t:.05,off:-1}); return;}
+    if(a==='aadd'){actions.addMod?.({type:'array',n:2,rel:[1,0,0],off:[0,0,0]}); return;}
     if(!a||!cur()) return;
     if(a==='mnew') actions.newMaterial?.();
     else if(a==='mren'){rename=true; draw();}

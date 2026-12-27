@@ -5,12 +5,12 @@
 
 ## js/core
 - state.js Zustand, set/on · commands.js Undo/Redo (history), actions · keys.js Tastenkürzel
-- editmesh.js Netzdaten, Löschen, Geometrie · meshops.js Extrude, Subdivide, Connect · solidify.js, array.js Modifikatoren · modifiers.js Stapel (Reihenfolge `order`, Objektmatrix `m` für Array bei Drehen/Skalieren)
+- editmesh.js Netzdaten, Löschen, Geometrie · meshops.js Extrude, Subdivide, Connect · solidify.js, array.js Modifikatoren · modifiers.js Stapel (`o.mods`, jeder Typ beliebig oft; Objektmatrix `m` für Array bei Drehen/Skalieren)
 - primitives.js · layers.js · project.js (.3dtogo lesen/schreiben) · session.js Autosave, Projekte
 - i18n.js · side.js rechte Leiste · nozoom.js
 
 ## js/ui
-- viewport.js Szene, Auswahl, fast alle actions (Join, Apply, Modifikatoren (setzen, verschieben, anwenden), Drehpunkt, Drahtansicht mit orangem Ursprungsnetz, Material, Schwerpunkt zentrieren, Mausrad: INVERT_WHEEL), Bildobjekte (`o.image`) in allen Ansichten als Bild (`flatOf`)
+- viewport.js Szene, Auswahl, fast alle actions (Join, Apply, Modifikatoren (hinzufügen, ändern, verschieben, anwenden), Normalen wenden, Umriss (`outlinePass`), Rendered-Ansicht (`envMap`, shade `eevee`), Drehpunkt, Drahtansicht mit orangem Ursprungsnetz, Material, Schwerpunkt zentrieren, Mausrad: INVERT_WHEEL), Bildobjekte (`o.image`) in allen Ansichten als Bild (`flatOf`)
 - vr.js VR-Prototyp (WebXR, Quest): ansehen und bewegen, kein Bearbeiten (actions.startVR)
 - header.js obere Leiste (VERSION) · toolbar.js linke Leiste
 - transform.js Transformieren-Panel (XYZ, Anwenden) · properties.js Material + Modifikatoren

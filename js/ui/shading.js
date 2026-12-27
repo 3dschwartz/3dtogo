@@ -6,6 +6,7 @@ const MODES=[
  ['solid',`<circle cx="10" cy="10" r="7" fill="currentColor"/>`],
  ['material',`<circle cx="10" cy="10" r="7" ${S}/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>`],
  ['licht',`<circle cx="10" cy="10" r="3.5" fill="currentColor"/><path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8" ${S}/>`],
+ ['eevee',`<circle cx="10" cy="10" r="7" ${S}/><circle cx="7.5" cy="7.5" r="2.2" fill="currentColor"/><path d="M5 14.5a7 7 0 0 0 10-10a9 9 0 0 1-10 10z" fill="currentColor"/>`],
  ['normal',`<circle cx="10" cy="12" r="5.5" ${S}/><path d="M10 12V2M7 5l3-3 3 3" ${S}/>`]
 ];
 // Darstellungs-Icons als HTML-Baustein für die Kopfzeile (Klicks verarbeitet header.js über data-m)
