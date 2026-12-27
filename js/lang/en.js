@@ -1,5 +1,5 @@
 export const en={
-'menu.file':'File','menu.edit':'Edit','menu.view':'View','menu.add':'Add',
+'menu.file':'File','hdr.vr':'View in VR','vr.none':'VR is not available on this device/browser.','img.err':'Could not load image:','menu.edit':'Edit','menu.view':'View','menu.add':'Add',
 'mode':'Mode','mode.object':'Object Mode','mode.edit':'Edit Mode',
 'sel.vertex':'Vertex','sel.edge':'Edge','sel.face':'Face','sel.add':'Extend selection',
 'tool.select':'Box select','tool.move':'Move','tool.rotate':'Rotate','tool.scale':'Scale',

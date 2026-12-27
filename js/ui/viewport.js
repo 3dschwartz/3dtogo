@@ -11,6 +11,8 @@ import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
 import {ORDER,fullOrder,modKeys,applyOne,evalMods} from '../core/modifiers.js';
 import {effVis,effLock} from '../core/layers.js';
+import {createVR} from './vr.js';
+import {t} from '../core/i18n.js';
 
 // Farben nach Blender-Vorgabe: Elemente orange, aktives Element weiß; Objektumriss dunkelorange, aktives Objekt hellorange
 const IDLE=[.1,.1,.1],SEL=[1,.65,0],SELV=[1,.52,0],WHITE=[1,1,1];
@@ -877,9 +879,22 @@ export function mountViewport(el){
     img.src=url;
   });
   const loadTexture=async file=>{   // behält die Originalbytes, damit das Bild unverändert in der Projektdatei landet
-    const bytes=new Uint8Array(await file.arrayBuffer()),mime=file.type||'image/jpeg';
-    const r=await texFromBlob(new Blob([bytes],{type:mime}),file.name);
-    return r&&{...r,bytes,mime};
+    try{
+      let bytes=new Uint8Array(await file.arrayBuffer()),mime=file.type||'image/jpeg';
+      let r=await texFromBlob(new Blob([bytes],{type:mime}),file.name);
+      if(!r) throw new Error('decode');
+      // Handyfotos sprengen oft Textur- und Speichergrenzen: verkleinern (auch fremde Formate wie HEIC → JPG)
+      const img=r.tex.image,max=coarse?2048:4096,k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+      if(k<1||!/^image\/(jpeg|png)$/.test(mime)){
+        const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k);
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        mime=mime==='image/png'?'image/png':'image/jpeg';
+        const small=await new Promise(res=>c.toBlob(res,mime,.9));
+        bytes=new Uint8Array(await small.arrayBuffer()); r.tex.dispose();
+        r=await texFromBlob(small,file.name); if(!r) throw new Error('decode');
+      }
+      return {...r,bytes,mime};
+    }catch(err){alert(t('img.err')+' '+(err.message||err.name)); return null;}
   };
   const setImg=(m,tex,name,color,bytes,mime)=>{
     m.tex=tex; m.image=name; m.imgBytes=bytes||null; m.imgMime=mime||null; if(color) m.color=color;
@@ -900,7 +915,8 @@ export function mountViewport(el){
     history.push({undo:()=>setImg(m,old.tex,old.image,null,old.bytes,old.mime),redo:()=>setImg(m,null,null,null,null,null)});
   };
   actions.loadImage=async file=>{   // Datei → Bild laden: das Bild wird auf eine Fläche projiziert, die wie jedes Objekt behandelt wird
-    if(!file||state.mode==='edit') return;
+    if(!file) return;
+    if(state.mode==='edit') actions.setMode('object');
     const res=await loadTexture(file); if(!res) return;
     const W=10,H=W*res.aspect,base=file.name.replace(/\.[^.]+$/,'');
     const sb=selSnap(),m=newMaterial({color:'#ffffff',label:base,image:res.name,tex:res.tex,imgBytes:res.bytes,imgMime:res.mime});
@@ -1048,7 +1064,10 @@ export function mountViewport(el){
     lmat.resolution.copy(s); glmat.resolution.copy(s); axX.material.resolution.copy(s); axY.material.resolution.copy(s);
   };
   new ResizeObserver(resize).observe(el); resize();
-  renderer.setAnimationLoop(()=>{
+  const vr=createVR(renderer,scene,()=>[ov,originPts,gzM,gzS,gzR]);
+  actions.startVR=vr.start;
+  renderer.setAnimationLoop(time=>{
+    if(renderer.xr.isPresenting){vr.frame(time); return;}
     controls.update();
     if(state.ortho&&!state.viewLock&&!animating&&cam.quaternion.angleTo(lastQ)>1e-4) setOrtho(false);   // Drehen → Kameraansicht
     lastQ.copy(cam.quaternion);

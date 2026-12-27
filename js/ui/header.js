@@ -3,14 +3,14 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v27';
+const VERSION='v28';
 const FILE_ITEMS=['new','open','save','export','import','imp3d','expglb','expstl','expfbx','rename','img'];
 import '../io/exchange.js';
 const G={vertex:'●',edge:'╱',face:'■'};
 const DEL=['vert','edge','face','onlyfaces'];
 export function mountHeader(el){
   const fileInput=document.createElement('input'); fileInput.type='file'; fileInput.accept='image/jpeg,image/png,.jpg,.jpeg,.png'; fileInput.hidden=true; document.body.appendChild(fileInput);
-  fileInput.onchange=()=>{actions.loadImage?.(fileInput.files[0]); fileInput.value='';};
+  fileInput.onchange=async()=>{await actions.loadImage?.(fileInput.files[0]); fileInput.value='';};   // erst nach dem Lesen leeren (mobil)
   const draw=()=>{
     const e=state.mode==='edit';
     el.innerHTML=`<span class="brand">3dtogo</span><span class="ver">${VERSION}</span>`+
@@ -24,6 +24,7 @@ export function mountHeader(el){
       `<span class="spacer"></span>`+shadingHtml()+
       `<button class="flat" title="${t('hdr.voice')}">🎤</button><button class="flat" title="${t('hdr.ai')}">KI</button>
        <button class="flat" data-a="lang" title="${t('hdr.lang')}">${state.lang==='de'?'EN':'DE'}</button>
+       <button class="flat" data-a="vr" title="${t('hdr.vr')}">VR</button>
        <button class="flat" data-a="side" title="${t('hdr.side')}">☰</button>`;
   };
   el.onchange=e=>{
@@ -38,7 +39,7 @@ export function mountHeader(el){
     const b=e.target.closest('button'); if(!b) return;
     const d=b.dataset;
     if(d.o){actions.addObject?.(d.o); set({amenu:false});}
-    else if(d.f){if(d.f==='img') fileInput.click(); else actions['proj'+d.f[0].toUpperCase()+d.f.slice(1)]?.(); set({fmenu:false});}
+    else if(d.f){if(d.f==='img'){fileInput.value=''; fileInput.click();} else actions['proj'+d.f[0].toUpperCase()+d.f.slice(1)]?.(); set({fmenu:false});}
     else if(d.d){actions.delMenu?.(d.d); set({menu:false});}
     else if(d.m) set({shade:d.m});
     else if(d.g==='grid') set({grid:!state.grid});
@@ -52,6 +53,7 @@ export function mountHeader(el){
     else if(d.a==='addm') set({amenu:!state.amenu,fmenu:false,menu:false});
     else if(d.a==='del') set({menu:!state.menu,fmenu:false,amenu:false});
     else if(d.a==='side') toggleSide();
+    else if(d.a==='vr') actions.startVR?.();
   };
   draw(); on(draw);
   document.addEventListener('pointerdown',e=>{if((state.menu||state.fmenu||state.amenu)&&!e.target.closest('.relwrap')) set({menu:false,fmenu:false,amenu:false});});

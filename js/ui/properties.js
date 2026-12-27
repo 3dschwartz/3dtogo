@@ -8,7 +8,7 @@ const fmt2=v=>(+v).toFixed(2);
 export function mountProperties(el){
   let rename=false;
   const fi=document.createElement('input'); fi.type='file'; fi.accept='image/jpeg,image/png,.jpg,.jpeg,.png'; fi.hidden=true; document.body.appendChild(fi);
-  fi.onchange=()=>{actions.linkImage?.(fi.files[0]); fi.value='';};
+  fi.onchange=async()=>{await actions.linkImage?.(fi.files[0]); fi.value='';};
   const cur=()=>{const o=state.objects.find(x=>x.id===state.activeId); return o?state.materials.find(m=>m.id===o.mat)||null:null;};
   const solidObj=()=>state.objects.find(x=>x.id===state.activeId);
   const modHtml=()=>{
@@ -78,7 +78,7 @@ export function mountProperties(el){
     if(!a||!cur()) return;
     if(a==='mnew') actions.newMaterial?.();
     else if(a==='mren'){rename=true; draw();}
-    else if(a==='mimg') fi.click();
+    else if(a==='mimg'){fi.value=''; fi.click();}
     else if(a==='mimgx') actions.unlinkImage?.();
   };
   el.onkeydown=e=>{
