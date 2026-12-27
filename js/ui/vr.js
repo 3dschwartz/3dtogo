@@ -1,13 +1,67 @@
-// VR-Prototyp (WebXR): Szene ansehen und sich darin bewegen, noch ohne Bearbeiten.
+// VR-Prototyp (WebXR): Szene ansehen, sich darin bewegen und im 3D-Modus Objekte verschieben, drehen, skalieren.
+// Schalter an der linken Hand. Objekt anzielen und Trigger halten: Verschieben = Hand bewegen, Drehen = Hand drehen, Skalieren = hoch/runter.
 // Linker Stick: gehen · rechter Stick: drehen (links/rechts), hoch/runter · Beenden über die Meta-Taste
 import * as THREE from 'three';
 import {t} from '../core/i18n.js';
+import {createPanel} from './vrpanel.js';
 
-export function createVR(renderer,scene,helpers){
+export function createVR(renderer,scene,helpers,edit){
   const rig=new THREE.Group(),cam=new THREE.PerspectiveCamera(70,1,.05,500);
   rig.add(cam);
   const ray=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-.6)]);
-  [0,1].forEach(i=>{const c=renderer.xr.getController(i); c.add(new THREE.Line(ray,new THREE.LineBasicMaterial({color:0xffa500}))); rig.add(c);});
+  const panel=createPanel(),rc=new THREE.Raycaster(),box=new THREE.Box3Helper(new THREE.Box3(),0xffa500);
+  let on=false,tool='move',grab=null,sel=null;
+  const controllers=[0,1].map(i=>{
+    const c=renderer.xr.getController(i),line=new THREE.Line(ray,new THREE.LineBasicMaterial({color:0xffa500}));
+    c.add(line); c.userData.line=line; rig.add(c);
+    c.addEventListener('connected',e=>{
+      if(e.data.handedness!=='left') return;
+      c.add(panel.group); panel.group.position.set(0,.2,-.02); panel.group.rotation.set(-.4,0,0);
+    });
+    c.addEventListener('selectstart',()=>press(c));
+    c.addEventListener('selectend',()=>{if(grab?.c===c) release();});
+    return c;
+  });
+  // Zeigerstrahl und Handhaltung eines Controllers in Weltkoordinaten
+  function pose(c){
+    c.updateWorldMatrix(true,true);
+    const pos=new THREE.Vector3().setFromMatrixPosition(c.matrixWorld),q=c.getWorldQuaternion(new THREE.Quaternion());
+    rc.set(pos,new THREE.Vector3(0,0,-1).applyQuaternion(q));
+    return {pos,q,dir:rc.ray.direction.clone()};
+  }
+  function press(c){
+    if(grab) return;
+    const p=pose(c),b=panel.hit(rc);
+    if(b){
+      const id=b.object.userData.id;
+      if(id==='toggle') on=!on;
+      else if(id==='undo') edit.undo();
+      else tool=id;
+      panel.draw(on,tool); return;
+    }
+    if(!on) return;
+    const h=edit.pick(rc); sel=h?h.rec:null;
+    if(h) grab={c,tool,dist:h.distance,p,at:rc.ray.at(h.distance,new THREE.Vector3()),g:edit.begin(h.rec),moved:false};
+  }
+  function drag(){
+    const d=grab,p=pose(d.c);
+    let a=null,xf=null,dq=null,amount;
+    if(d.tool==='move'){a=rc.ray.at(d.dist,new THREE.Vector3()).sub(d.at); amount=a.length()/.01;}
+    else if(d.tool==='rotate'){
+      dq=p.q.clone().multiply(d.p.q.clone().invert()); xf=v=>v.applyQuaternion(dq);
+      amount=p.q.angleTo(d.p.q)/.02;
+    }else{
+      const f=Math.min(20,Math.max(.05,Math.exp(2*(p.dir.y-d.p.dir.y+p.pos.y-d.p.pos.y))));
+      xf=v=>v.multiplyScalar(f); amount=Math.abs(f-1)/.02;
+    }
+    if(!d.moved&&amount<1) return;   // Totzone: reines Antippen wählt nur aus
+    d.moved=true; edit.apply(d.g,xf,a,dq);
+  }
+  function release(){
+    if(!grab) return;
+    if(grab.moved) edit.end(grab.g);
+    grab=null;
+  }
   const UP=new THREE.Vector3(0,1,0),fwd=new THREE.Vector3(),side=new THREE.Vector3(),head=new THREE.Vector3();
   const dead=v=>Math.abs(v)>.15?v:0;
   let last=0,busy=false;
@@ -20,10 +74,12 @@ export function createVR(renderer,scene,helpers){
       session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
       renderer.xr.enabled=true;
       renderer.xr.setReferenceSpaceType('local-floor');
-      rig.position.set(0,0,6); rig.rotation.set(0,0,0); scene.add(rig); last=0;
+      rig.position.set(0,0,6); rig.rotation.set(0,0,0); scene.add(rig,box); last=0;
+      on=false; tool='move'; grab=null; sel=null; box.visible=false; panel.draw(on,tool);
+      if(!panel.group.parent){rig.add(panel.group); panel.group.position.set(-.3,1.2,-.6);}   // Ersatz, bis die linke Hand erkannt ist
       // Bearbeitungshilfen (Gizmos, Punkte) in VR ausblenden und danach wiederherstellen
       const hidden=helpers().filter(o=>o.visible); hidden.forEach(o=>{o.visible=false;});
-      session.addEventListener('end',()=>{hidden.forEach(o=>{o.visible=true;}); scene.remove(rig); renderer.xr.enabled=false;});
+      session.addEventListener('end',()=>{release(); hidden.forEach(o=>{o.visible=true;}); scene.remove(rig,box); renderer.xr.enabled=false; edit.exit();});
       await renderer.xr.setSession(session);
     }catch(err){
       session?.end().catch(()=>{});
@@ -47,6 +103,15 @@ export function createVR(renderer,scene,helpers){
         rig.position.y-=y*1.5*dt;
       }
     }
+    if(grab) drag();
+    controllers.forEach(c=>{
+      pose(c);
+      const h=panel.hit(rc)||(on?edit.pick(rc):null);
+      c.userData.line.scale.z=grab?.c===c?grab.dist/.6:h?h.distance/.6:on?5:1;   // Strahl endet am Ziel
+    });
+    helpers().forEach(o=>{o.visible=false;});   // Änderungen am Objekt blenden sonst die Gizmos wieder ein
+    box.visible=on&&!!sel&&edit.exists(sel);
+    if(box.visible){sel.mesh.geometry.computeBoundingBox(); box.box.copy(sel.mesh.geometry.boundingBox).applyMatrix4(sel.mesh.matrixWorld);}
     renderer.render(scene,cam);
   }
   return {start,frame};

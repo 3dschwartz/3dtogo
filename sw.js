@@ -1,4 +1,4 @@
-const V='3dtogo-v29';
+const V='3dtogo-v30';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
@@ -34,6 +34,7 @@ const FILES=['./',
 'js/ui/viewcube.js',
 'js/ui/viewport.js',
 'js/ui/vr.js',
+'js/ui/vrpanel.js',
 'lib/fflate/fflate.js',
 'lib/three/addons/controls/OrbitControls.js',
 'lib/three/addons/lines/LineMaterial.js',

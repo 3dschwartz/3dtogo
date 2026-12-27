@@ -435,7 +435,9 @@ export function mountViewport(el){
     rc.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,1-(y-r.top)/r.height*2),cam);
     return rc.ray.intersectPlane(pl,new THREE.Vector3());
   };
-  const getTargets=()=>(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(r=>({r,idx:r.em.v.map((_,i)=>i)})))
+  const wholeOf=r=>({r,idx:r.em.v.map((_,i)=>i)});
+  const getTargets=()=>snapTargets(state.mode==='edit'?[{r:active,idx:[...S.v]}]:selRecs().map(wholeOf));
+  const snapTargets=list=>list
     .map(t=>({r:t.r,idx:t.idx,q:t.r.q.clone(),m:[...t.r.m],p:t.r.mesh.position.clone(),v:t.idx.map(i=>[...t.r.em.v[i]])}));
   // Wendet eine Transformation auf die Ziele an: Verschieben (a,t) oder xf (Drehen/Skalieren um den Drehpunkt c)
   function applyTargets(ts,c,edit,xf,a,t,dq){
@@ -491,8 +493,21 @@ export function mountViewport(el){
     if(!drag) return;
     controls.enabled=true; const d=drag; drag=null;
     if(Math.abs(d.total)<1e-6) return;
-    const after=d.ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),m:[...c.r.m],v:c.idx.map(i=>[...c.r.em.v[i]])}));
-    history.push({undo:()=>d.ts.forEach(c=>restoreT(c,c.p,c.v,c.q,c.m)),redo:()=>d.ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q,after[k].m))});
+    pushTransform(d.ts);
+  };
+  const pushTransform=ts=>{
+    const after=ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),m:[...c.r.m],v:c.idx.map(i=>[...c.r.em.v[i]])}));
+    history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v,c.q,c.m)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q,after[k].m))});
+  };
+  // VR (3D-Modus): immer ganze Objekte, unabhängig vom Modus am Bildschirm
+  const vrEdit={
+    pick:ray=>{const h=ray.intersectObjects(objs.filter(pickable).map(o=>o.mesh),false)[0]; return h?{rec:h.object.userData.rec,distance:h.distance}:null;},
+    exists:r=>objs.includes(r)&&r.mesh.visible,
+    begin:r=>{pickObj(r,false); return {ts:snapTargets([wholeOf(r)]),c:pivotOf(r).clone()};},
+    apply:(g,xf,a,dq)=>applyTargets(g.ts,g.c,false,xf,a,1,dq),
+    end:g=>pushTransform(g.ts),
+    undo:()=>history.undo(),
+    exit:()=>set({tick:performance.now()})
   };
 
   // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen, die Ansicht bleibt dabei stehen; gewählt wird alles im Rahmen, auch Verdecktes
@@ -1089,7 +1104,7 @@ export function mountViewport(el){
     lmat.resolution.copy(s); glmat.resolution.copy(s); axX.material.resolution.copy(s); axY.material.resolution.copy(s);
   };
   new ResizeObserver(resize).observe(el); resize();
-  const vr=createVR(renderer,scene,()=>[ov,originPts,gzM,gzS,gzR]);
+  const vr=createVR(renderer,scene,()=>[ov,originPts,gzM,gzS,gzR],vrEdit);
   actions.startVR=vr.start;
   renderer.setAnimationLoop(time=>{
     if(renderer.xr.isPresenting){vr.frame(time); return;}
