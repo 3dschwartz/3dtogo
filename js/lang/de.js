@@ -1,5 +1,5 @@
 export const de={
-'menu.file':'Datei','hdr.vr':'In VR ansehen','vr.3don':'3D-Modus: An','vr.3doff':'3D-Modus: Aus','vr.move':'Verschieben','vr.rotate':'Drehen','vr.scale':'Skalieren','vr.undo':'Rückgängig','vr.none':'VR ist auf diesem Gerät/Browser nicht verfügbar.','img.err':'Bild konnte nicht geladen werden:','menu.edit':'Bearbeiten','menu.view':'Ansicht','menu.add':'Hinzufügen',
+'menu.file':'Datei','hdr.vr':'In VR ansehen','vr.start':'VR starten','vr.3don':'3D-Modus: An','vr.3doff':'3D-Modus: Aus','vr.move':'Verschieben','vr.rotate':'Drehen','vr.scale':'Skalieren','vr.undo':'Rückgängig','vr.none':'VR ist auf diesem Gerät/Browser nicht verfügbar.','img.err':'Bild konnte nicht geladen werden:','menu.edit':'Bearbeiten','menu.view':'Ansicht','menu.add':'Hinzufügen',
 'mode':'Modus','mode.object':'Objektmodus','mode.edit':'Bearbeitungsmodus',
 'sel.vertex':'Punkt','sel.edge':'Kante','sel.face':'Fläche','sel.add':'Auswahl erweitern',
 'tool.select':'Rahmenauswahl (Zaunselect)','tool.move':'Verschieben','tool.rotate':'Drehen','tool.scale':'Skalieren',

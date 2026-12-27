@@ -507,6 +507,7 @@ export function mountViewport(el){
     apply:(g,xf,a,dq)=>applyTargets(g.ts,g.c,false,xf,a,1,dq),
     end:g=>pushTransform(g.ts),
     undo:()=>history.undo(),
+    ensure:()=>{if(!objs.length) actions.addObject('cube');},
     exit:()=>set({tick:performance.now()})
   };
 

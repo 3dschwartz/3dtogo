@@ -3,7 +3,7 @@ import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 import {shadingHtml} from './shading.js';
 import {toggleSide} from '../core/side.js';
-const VERSION='v30';
+const VERSION='v31';
 const FILE_ITEMS=['new','open','save','export','import','imp3d','expglb','expstl','expfbx','rename','img'];
 import '../io/exchange.js';
 const G={vertex:'●',edge:'╱',face:'■'};
@@ -24,7 +24,7 @@ export function mountHeader(el){
       `<span class="spacer"></span>`+shadingHtml()+
       `<button class="flat" title="${t('hdr.voice')}">🎤</button><button class="flat" title="${t('hdr.ai')}">KI</button>
        <button class="flat" data-a="lang" title="${t('hdr.lang')}">${state.lang==='de'?'EN':'DE'}</button>
-       <button class="flat" data-a="vr" title="${t('hdr.vr')}">VR</button>
+       <button class="flat" data-a="vr" title="${t('hdr.vr')}">${t('vr.start')}</button>
        <button class="flat" data-a="side" title="${t('hdr.side')}">☰</button>`;
   };
   el.onchange=e=>{

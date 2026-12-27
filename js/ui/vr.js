@@ -1,5 +1,6 @@
 // VR-Prototyp (WebXR): Szene ansehen, sich darin bewegen und im 3D-Modus Objekte verschieben, drehen, skalieren.
 // Schalter an der linken Hand. Objekt anzielen und Trigger halten: Verschieben = Hand bewegen, Drehen = Hand drehen, Skalieren = hoch/runter.
+// Start: Schalter in der oberen Leiste oder in der Adresszeile des Quest-Browsers (offerSession); der 3D-Modus ist sofort aktiv.
 // Linker Stick: gehen · rechter Stick: drehen (links/rechts), hoch/runter · Beenden über die Meta-Taste
 import * as THREE from 'three';
 import {t} from '../core/i18n.js';
@@ -66,20 +67,27 @@ export function createVR(renderer,scene,helpers,edit){
   const dead=v=>Math.abs(v)>.15?v:0;
   let last=0,busy=false;
 
-  async function start(){
+  const OPTS={optionalFeatures:['local-floor']};
+  // VR-Schalter in der Adresszeile anbieten (Quest-Browser); andere Browser kennen offerSession nicht
+  function offer(){
+    navigator.xr?.offerSession?.('immersive-vr',OPTS).then(start).catch(()=>{});
+  }
+  // offered = Session aus der Adresszeile; ohne = Schalter in der oberen Leiste
+  async function start(offered){
     if(busy||renderer.xr.isPresenting) return;
     if(!navigator.xr){alert(t('vr.none')); return;}
     busy=true; let session=null;
     try{
-      session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+      session=offered||await navigator.xr.requestSession('immersive-vr',OPTS);
+      edit.ensure();   // leere Szene: Würfel zum Ausprobieren
       renderer.xr.enabled=true;
       renderer.xr.setReferenceSpaceType('local-floor');
       rig.position.set(0,0,6); rig.rotation.set(0,0,0); scene.add(rig,box); last=0;
-      on=false; tool='move'; grab=null; sel=null; box.visible=false; panel.draw(on,tool);
+      on=true; tool='move'; grab=null; sel=null; box.visible=false; panel.draw(on,tool);
       if(!panel.group.parent){rig.add(panel.group); panel.group.position.set(-.3,1.2,-.6);}   // Ersatz, bis die linke Hand erkannt ist
       // Bearbeitungshilfen (Gizmos, Punkte) in VR ausblenden und danach wiederherstellen
       const hidden=helpers().filter(o=>o.visible); hidden.forEach(o=>{o.visible=false;});
-      session.addEventListener('end',()=>{release(); hidden.forEach(o=>{o.visible=true;}); scene.remove(rig,box); renderer.xr.enabled=false; edit.exit();});
+      session.addEventListener('end',()=>{release(); hidden.forEach(o=>{o.visible=true;}); scene.remove(rig,box); renderer.xr.enabled=false; edit.exit(); setTimeout(offer,500);});
       await renderer.xr.setSession(session);
     }catch(err){
       session?.end().catch(()=>{});
@@ -114,5 +122,6 @@ export function createVR(renderer,scene,helpers,edit){
     if(box.visible){sel.mesh.geometry.computeBoundingBox(); box.box.copy(sel.mesh.geometry.boundingBox).applyMatrix4(sel.mesh.matrixWorld);}
     renderer.render(scene,cam);
   }
-  return {start,frame};
+  offer();
+  return {start:()=>start(),frame};
 }

@@ -11,7 +11,7 @@
 
 ## js/ui
 - viewport.js Szene, Auswahl, fast alle actions (Join, Apply, Modifikatoren (hinzufügen, ändern, verschieben, anwenden), Normalen wenden, Umriss (`outlinePass`), Rendered-Ansicht (`envMap`, shade `eevee`), Drehpunkt, Drahtansicht mit orangem Ursprungsnetz, Material, Schwerpunkt zentrieren, Mausrad: INVERT_WHEEL), Bildobjekte (`o.image`) in allen Ansichten als Bild (`flatOf`)
-- vr.js VR-Prototyp (WebXR, Quest): ansehen, bewegen, 3D-Modus mit Verschieben/Drehen/Skalieren ganzer Objekte (actions.startVR; Zugriff auf Objekte über `vrEdit` in viewport.js)
+- vr.js VR-Prototyp (WebXR, Quest): ansehen, bewegen, 3D-Modus mit Verschieben/Drehen/Skalieren ganzer Objekte (actions.startVR; Start per Knopf „VR starten“ oder Adresszeile (`offerSession`), 3D-Modus sofort aktiv; Zugriff auf Objekte über `vrEdit` in viewport.js)
 - vrpanel.js VR-Schalter an der linken Hand
 - header.js obere Leiste (VERSION) · toolbar.js linke Leiste
 - transform.js Transformieren-Panel (XYZ, Anwenden) · properties.js Material + Modifikatoren
