@@ -499,12 +499,48 @@ export function mountViewport(el){
     const after=ts.map(c=>({p:c.r.mesh.position.clone(),q:c.r.q.clone(),m:[...c.r.m],v:c.idx.map(i=>[...c.r.em.v[i]])}));
     history.push({undo:()=>ts.forEach(c=>restoreT(c,c.p,c.v,c.q,c.m)),redo:()=>ts.forEach((c,k)=>restoreT(c,after[k].p,after[k].v,after[k].q,after[k].m))});
   };
-  // VR (3D-Modus): immer ganze Objekte, unabhängig vom Modus am Bildschirm
+  // VR: nächstes Element des aktiven Objekts am Zeigerstrahl (Toleranz als Winkel; auch verdeckte, bei Gleichstand das nähere)
+  function vrElement(ray){
+    if(!active||!pickable(active)||!obj.visible) return null;
+    obj.updateMatrixWorld();
+    const sm=state.sel;
+    if(sm==='face'){const h=ray.intersectObject(obj,false)[0]; return h?{h:em.triFace[h.faceIndex],distance:h.distance}:null;}
+    const W3=i=>new THREE.Vector3(...em.v[i]).applyMatrix4(obj.matrixWorld),o=ray.ray.origin,onRay=new THREE.Vector3(),cand=[];
+    if(sm==='vertex') em.v.forEach((_,i)=>{
+      const p=W3(i),dist=ray.ray.closestPointToPoint(p,onRay).distanceTo(o);
+      cand.push({h:i,a:onRay.distanceTo(p)/(dist||1),distance:dist});
+    });
+    else em.edges.forEach(([a,b])=>{
+      const d=Math.sqrt(Math.max(0,ray.ray.distanceSqToSegment(W3(a),W3(b),onRay))),dist=onRay.distanceTo(o);
+      cand.push({h:key(a,b),a:d/(dist||1),distance:dist});
+    });
+    const min=cand.reduce((m,c)=>Math.min(m,c.a),Infinity);
+    return min<.03?cand.filter(c=>c.a<=min+.004).sort((p,q)=>p.distance-q.distance)[0]:null;
+  }
+  // VR: 3D-Modus; Objektmodus wirkt auf ganze Objekte, Bearbeitungsmodus auf Punkte/Kanten/Flächen (wie am Bildschirm)
   const vrEdit={
+    mode:m=>actions.setMode(m),
+    selMode:m=>set({sel:m}),
+    pickElement:ray=>{
+      const h=vrElement(ray);
+      if(!h&&active&&!state.add) selStep(()=>{clearSel(); set({tick:performance.now()});});   // ins Leere = Auswahl aufheben
+      return h;
+    },
+    beginElement:({h})=>{
+      const k=state.sel==='vertex'?'v':state.sel==='edge'?'e':'f';
+      selStep(()=>{
+        const cur=S[k];
+        if(!cur.has(h)){if(!state.add) cur.clear(); cur.add(h); act[k]=h;}   // Gewähltes bleibt gewählt, damit alles zusammen wandert
+        set({tick:performance.now()});
+      });
+      return S.v.size?{ts:snapTargets([{r:active,idx:[...S.v]}]),c:centerW(),edit:true}:null;
+    },
+    center:()=>state.mode==='edit'&&active&&S.v.size?centerW():active?new THREE.Box3().setFromObject(active.mesh).getCenter(new THREE.Vector3()):new THREE.Vector3(),
+    overlay:show=>{ov.visible=show&&state.mode==='edit'&&!!active&&active.mesh.visible;},
     pick:ray=>{const h=ray.intersectObjects(objs.filter(pickable).map(o=>o.mesh),false)[0]; return h?{rec:h.object.userData.rec,distance:h.distance}:null;},
     exists:r=>objs.includes(r)&&r.mesh.visible,
     begin:r=>{pickObj(r,false); return {ts:snapTargets([wholeOf(r)]),c:pivotOf(r).clone()};},
-    apply:(g,xf,a,dq)=>applyTargets(g.ts,g.c,false,xf,a,1,dq),
+    apply:(g,xf,a,dq)=>applyTargets(g.ts,g.c,!!g.edit,xf,a,1,dq),
     end:g=>pushTransform(g.ts),
     undo:()=>history.undo(),
     ensure:()=>{if(!objs.length) actions.addObject('cube');},

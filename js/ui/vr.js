@@ -1,9 +1,11 @@
 // VR-Prototyp (WebXR): Szene ansehen, sich darin bewegen und im 3D-Modus Objekte verschieben, drehen, skalieren.
-// Schalter an der linken Hand. Objekt anzielen und Trigger halten: Verschieben = Hand bewegen, Drehen = Hand drehen, Skalieren = hoch/runter.
+// Schalter an der linken Hand: Ansichtswürfel (Blickrichtung wählen), Startansicht, Sperre (Sticks aus), Objekt-/Bearbeitungsmodus, Punkt/Kante/Fläche.
+// Bearbeitungsmodus: Element anzielen und Trigger halten = Auswahl verschieben. Objektmodus: Objekt anzielen und Trigger halten: Verschieben = Hand bewegen, Drehen = Hand drehen, Skalieren = hoch/runter.
 // Start: Schalter in der oberen Leiste oder in der Adresszeile des Quest-Browsers (offerSession); der 3D-Modus ist sofort aktiv.
 // Linker Stick: gehen · rechter Stick: drehen (links/rechts), hoch/runter · Beenden über die Meta-Taste
 import * as THREE from 'three';
 import {t} from '../core/i18n.js';
+import {state} from '../core/state.js';
 import {createPanel} from './vrpanel.js';
 
 export function createVR(renderer,scene,helpers,edit){
@@ -11,7 +13,8 @@ export function createVR(renderer,scene,helpers,edit){
   rig.add(cam);
   const ray=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-.6)]);
   const panel=createPanel(),rc=new THREE.Raycaster(),box=new THREE.Box3Helper(new THREE.Box3(),0xffa500);
-  let on=false,tool='move',grab=null,sel=null;
+  let on=false,tool='move',grab=null,sel=null,locked=false;
+  const redraw=()=>panel.draw(on,tool,locked);
   const controllers=[0,1].map(i=>{
     const c=renderer.xr.getController(i),line=new THREE.Line(ray,new THREE.LineBasicMaterial({color:0xffa500}));
     c.add(line); c.userData.line=line; rig.add(c);
@@ -34,15 +37,34 @@ export function createVR(renderer,scene,helpers,edit){
     if(grab) return;
     const p=pose(c),b=panel.hit(rc);
     if(b){
-      const id=b.object.userData.id;
+      const id=b.id;
       if(id==='toggle') on=!on;
       else if(id==='undo') edit.undo();
+      else if(id==='view') look(b.dir);
+      else if(id==='home') home();
+      else if(id==='lock') locked=!locked;
+      else if(id==='object'||id==='edit'){edit.mode(id); tool='move';}
+      else if(id==='vertex'||id==='edge'||id==='face') edit.selMode(id);
       else tool=id;
-      panel.draw(on,tool); return;
+      redraw(); return;
     }
     if(!on) return;
-    const h=edit.pick(rc); sel=h?h.rec:null;
-    if(h) grab={c,tool,dist:h.distance,p,at:rc.ray.at(h.distance,new THREE.Vector3()),g:edit.begin(h.rec),moved:false};
+    const em=state.mode==='edit',h=em?edit.pickElement(rc):edit.pick(rc);
+    if(!em) sel=h?h.rec:null;
+    if(!h) return;
+    const g=em?edit.beginElement(h):edit.begin(h.rec);
+    if(g) grab={c,tool:em?'move':tool,dist:h.distance,p,at:rc.ray.at(h.distance,new THREE.Vector3()),g,moved:false};
+  }
+  const home=()=>{rig.position.set(0,0,6); rig.rotation.set(0,0,0);};
+  // Würfelseite gewählt: den Standpunkt so versetzen, dass der Kopf aus dieser Richtung auf die Auswahl blickt
+  function look(dir){
+    const target=edit.center(),d=new THREE.Vector3(...dir),h=cam.getWorldPosition(new THREE.Vector3());
+    const dist=Math.min(8,Math.max(2,h.distanceTo(target)));
+    const r=new THREE.Vector3(1,0,0).applyQuaternion(cam.quaternion);   // Kopfdrehung innerhalb des Standpunkts
+    const yaw=(d.y?0:Math.atan2(d.x,d.z))-Math.atan2(-r.z,r.x);   // oben/unten: Blender +Y zeigt nach vorn
+    rig.rotation.set(0,yaw,0);
+    rig.position.copy(target).addScaledVector(d,dist).sub(cam.position.clone().applyAxisAngle(UP,yaw));
+    rig.updateMatrixWorld(true);
   }
   function drag(){
     const d=grab,p=pose(d.c);
@@ -56,7 +78,7 @@ export function createVR(renderer,scene,helpers,edit){
       xf=v=>v.multiplyScalar(f); amount=Math.abs(f-1)/.02;
     }
     if(!d.moved&&amount<1) return;   // Totzone: reines Antippen wählt nur aus
-    d.moved=true; edit.apply(d.g,xf,a,dq);
+    d.moved=true; edit.apply(d.g,xf,a,dq);   // Bearbeitungsmodus: immer Verschieben (a)
   }
   function release(){
     if(!grab) return;
@@ -83,7 +105,7 @@ export function createVR(renderer,scene,helpers,edit){
       renderer.xr.enabled=true;
       renderer.xr.setReferenceSpaceType('local-floor');
       rig.position.set(0,0,6); rig.rotation.set(0,0,0); scene.add(rig,box); last=0;
-      on=true; tool='move'; grab=null; sel=null; box.visible=false; panel.draw(on,tool);
+      on=true; tool='move'; grab=null; sel=null; locked=false; box.visible=false; redraw();
       if(!panel.group.parent){rig.add(panel.group); panel.group.position.set(-.3,1.2,-.6);}   // Ersatz, bis die linke Hand erkannt ist
       // Bearbeitungshilfen (Gizmos, Punkte) in VR ausblenden und danach wiederherstellen
       const hidden=helpers().filter(o=>o.visible); hidden.forEach(o=>{o.visible=false;});
@@ -98,7 +120,7 @@ export function createVR(renderer,scene,helpers,edit){
 
   function frame(time){
     const dt=last?Math.min(.05,(time-last)/1000):0; last=time;
-    for(const src of renderer.xr.getSession().inputSources){
+    for(const src of locked?[]:renderer.xr.getSession().inputSources){
       const a=src.gamepad?.axes; if(!a||a.length<4) continue;
       const x=dead(a[2]),y=dead(a[3]);
       if(src.handedness==='left'){
@@ -112,13 +134,15 @@ export function createVR(renderer,scene,helpers,edit){
       }
     }
     if(grab) drag();
+    panel.orient();
     controllers.forEach(c=>{
       pose(c);
       const h=panel.hit(rc)||(on?edit.pick(rc):null);
       c.userData.line.scale.z=grab?.c===c?grab.dist/.6:h?h.distance/.6:on?5:1;   // Strahl endet am Ziel
     });
     helpers().forEach(o=>{o.visible=false;});   // Änderungen am Objekt blenden sonst die Gizmos wieder ein
-    box.visible=on&&!!sel&&edit.exists(sel);
+    edit.overlay(on);   // Punkte/Kanten/Flächen im Bearbeitungsmodus
+    box.visible=on&&state.mode!=='edit'&&!!sel&&edit.exists(sel);
     if(box.visible){sel.mesh.geometry.computeBoundingBox(); box.box.copy(sel.mesh.geometry.boundingBox).applyMatrix4(sel.mesh.matrixWorld);}
     renderer.render(scene,cam);
   }

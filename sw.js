@@ -1,4 +1,4 @@
-const V='3dtogo-v31';
+const V='3dtogo-v32';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
