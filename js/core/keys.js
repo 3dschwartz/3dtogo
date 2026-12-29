@@ -3,7 +3,9 @@ import {actions} from './commands.js';
 addEventListener('keydown',e=>{
   if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
-  if(mod&&k==='j'){e.preventDefault(); actions.joinObjects?.();}
+  if(state.mode==='edit'&&mod&&k==='r'){e.preventDefault(); set({tool:'loopcut'});}
+  else if(state.mode==='edit'&&!mod&&k==='i') set({tool:'inset'});
+  else if(mod&&k==='j'){e.preventDefault(); actions.joinObjects?.();}
   else if(mod&&k==='a'){e.preventDefault(); actions.openApply?.();}
   else if(mod&&k==='z'){e.preventDefault();(e.shiftKey?actions.redo:actions.undo)?.();}
   else if(mod&&k==='y'){e.preventDefault();actions.redo?.();}

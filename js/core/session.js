@@ -19,7 +19,7 @@ async function write(){   // schreibt nur, wenn sich der Inhalt geändert hat
   if(key===lastKey){setProj({dirty:false}); return;}
   const bytes=pack(P,names);
   await storage.put({id:state.project.id,name:state.project.name,modified:Date.now(),size:bytes.length},bytes);
-  lastKey=key; setProj({saved:Date.now(),dirty:false}); refresh();
+  localStorage.setItem('lastProject',state.project.id); lastKey=key; setProj({saved:Date.now(),dirty:false}); refresh();
 }
 const flush=()=>{clearTimeout(timer); return write().catch(e=>console.warn(e));};
 const schedule=()=>{
@@ -29,13 +29,15 @@ const schedule=()=>{
 };
 const fail=e=>alert(t('proj.err')+' '+(e&&e.message||e));
 
-async function loadBytes(bytes,meta){
+const START_URL='https://raw.githubusercontent.com/3dschwartz/3Dtogo_data/main/Test.3dtogo';
+
+async function loadBytes(bytes,meta,remember=true){
   const P=unpack(bytes);   // wirft bei ungültigen Dateien, bevor die Szene verändert wird
   busy=true;
   try{
     await actions.setProject(P); history.clear(); handle=null;
     setProj({id:meta.id,name:meta.name,dirty:false,saved:meta.modified||null});
-    localStorage.setItem('lastProject',meta.id); lastKey=keyOf(actions.getProject());
+    if(remember) localStorage.setItem('lastProject',meta.id); lastKey=keyOf(actions.getProject());
   }finally{busy=false;}
 }
 
@@ -43,6 +45,12 @@ export async function initSession(){
   on(p=>{if(!busy&&('tick' in p||'layers' in p||'objects' in p||'materials' in p||'activeLayer' in p)) schedule();});
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){console.warn(e);}
   await refresh();
+  // Startdatei von GitHub; in der App gespeichert wird sie erst nach einer Änderung (als eigenes Projekt)
+  try{
+    const r=await fetch(START_URL,{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    await loadBytes(new Uint8Array(await r.arrayBuffer()),{id:newId(),name:'Test'},false); return;
+  }catch(e){console.warn(e);}   // offline: letztes Projekt öffnen
   const id=localStorage.getItem('lastProject');
   try{const rec=id&&await storage.get(id); if(rec){await loadBytes(rec.bytes,rec.meta); return;}}catch(e){console.warn(e);}
   const nid=newId(); setProj({id:nid,name:t('proj.untitled'),dirty:false,saved:null}); localStorage.setItem('lastProject',nid); lastKey=''; schedule();

@@ -16,7 +16,7 @@ export const en={
 'sel.box':'Box select','act.dup':'Duplicate (Shift+D)','view.front':'Front','view.back':'Back','view.right':'Right','view.left':'Left','view.top':'Top','view.bottom':'Bottom',
 'view.proj':'Camera view (perspective) / orthographic','view.lock':'Lock view (red = locked, green = free)',
 'act.desel':'Deselect all (Alt+A)','act.extrude':'Extrude','act.subdiv':'Subdivide','file.img':'Load image (JPG) as plane …','file.imgrm':'Remove image','panel.image':'Image','img.width':'Width','img.opacity':'Opacity',
-'tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off',
+'tool.inset':'Inset faces (I)','tool.loopcut':'Loop cut (Ctrl+R)','tool.slide':'Slide vertex along edge (GG)','tb.names':'Show names','tb.hide':'Collapse','view.grid':'Grid on/off',
 'o.plane':'Plane','o.circle':'Circle','panel.objects':'Objects',
 'l.scene':'Scene','l.new':'Layer','out.add':'Add layer','out.rename':'Rename (or double-tap the name)','out.delete':'Delete','out.assign':'Move selected object to this layer',
 'out.grab':'Grab and drop onto a layer',

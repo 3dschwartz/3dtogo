@@ -2,7 +2,7 @@ import {state,set,on} from '../core/state.js';
 import {t} from '../core/i18n.js';
 import {actions} from '../core/commands.js';
 const T=[['move','✥'],['rotate','⟳'],['scale','⤢']];
-const E=[['slide','⇆']];   // Werkzeug nur im Bearbeitungsmodus
+const E=[['slide','⇆'],['inset','▣'],['loopcut','⊟']];   // Werkzeug nur im Bearbeitungsmodus
 const A=[['face','▱','act.face','makeFace'],['edge','⟋','act.edge','makeEdge'],['dup','⧉','act.dup','duplicate'],
          ['extrude','⇪','act.extrude','extrude'],['subdiv','⊞','act.subdiv','subdivide'],['connect','⟍','act.connect','connect'],['flip','⇅','act.flip','flipNormals']];
 const O=[['odup','⧉','act.odup','duplicateObjects'],['join','⧓','act.join','joinObjects'],['flip','⇅','act.flip','flipNormals']];   // Aktionen im Objektmodus
@@ -15,7 +15,7 @@ export function mountToolbar(el){
     el.classList.toggle('open',open);
     el.innerHTML='<div class="tbin">'+btn('data-a="tb"',open?'«':'»',t(open?'tb.hide':'tb.names'))+'<hr>'+
       T.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+
-      (state.mode==='edit'?'<hr>'+E.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+acts(A):'<hr>'+acts(O))+'<hr>'+btn('data-a="center"','◎',t('act.center'))+'</div>';
+      (state.mode==='edit'?'<hr>'+E.map(([k,i])=>btn(`data-k="${k}"`,i,t('tool.'+k),k===state.tool)).join('')+acts(A):'<hr>'+acts(O))+(state.mode==='edit'?'':'<hr>'+btn('data-a="center"','◎',t('act.center')))+'</div>';
   };
   el.onclick=e=>{
     const b=e.target.closest('button'); if(!b) return;

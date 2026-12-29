@@ -9,6 +9,7 @@ import {cube,plane,circle} from '../core/primitives.js';
 import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
+import {inset,loopCut} from '../core/loopinset.js';
 import {applyOne,evalMods} from '../core/modifiers.js';
 import {effVis,effLock} from '../core/layers.js';
 import {createVR} from './vr.js';
@@ -423,6 +424,48 @@ export function mountViewport(el){
     return true;
   }
 
+  // Inset (Breite ziehen) und Loop Cut (Kante antippen, ziehen verschiebt den Schnitt); Loslassen = ein Undo-Schritt
+  let op=null;
+  function startOp(e){
+    const rr=dom.getBoundingClientRect(),x=e.clientX-rr.left,y=e.clientY-rr.top; obj.updateMatrixWorld(); cam.updateMatrixWorld();
+    const P=v=>{const q=new THREE.Vector3(...v).applyMatrix4(obj.matrixWorld).project(cam); return [(q.x+1)/2*rr.width,(1-q.y)/2*rr.height];};
+    const o={tool:state.tool,r:active,x:e.clientX,y:e.clientY,before:snap(active),sb:selSnap(),done:false};
+    if(o.tool==='inset'){
+      if(!S.f.size) return false;
+      const c=centerW(),right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0);
+      const a=P(obj.worldToLocal(c.clone()).toArray()),b=P(obj.worldToLocal(c.clone().add(right)).toArray());
+      o.unit=1/(Math.hypot(b[0]-a[0],b[1]-a[1])||1);   // Meter je Pixel am Auswahlmittelpunkt
+    }else{
+      let best=coarse?26:14;
+      em.edges.forEach(([a,b])=>{
+        const A=P(em.v[a]),B=P(em.v[b]),dx=B[0]-A[0],dy=B[1]-A[1],l2=dx*dx+dy*dy||1;
+        const u=Math.max(0,Math.min(1,((x-A[0])*dx+(y-A[1])*dy)/l2)),d=Math.hypot(A[0]+u*dx-x,A[1]+u*dy-y);
+        if(d<best){best=d; o.edge=[a,b]; o.dir=[dx/l2,dy/l2];}
+      });
+      if(!o.edge||!applyOp(o,.5)) return false;
+    }
+    op=o; controls.enabled=false; dom.setPointerCapture(e.pointerId); return true;
+  }
+  function applyOp(o,val){
+    restore(o.r,o.before); applySel(o.sb);
+    const res=o.tool==='inset'?inset(em,S,val):loopCut(em,o.edge,val);
+    if(res){S.v=res.v; S.e=res.e; S.f=res.f; act.v=act.e=act.f=null; o.done=true; changed(o.r);}
+    return !!res;
+  }
+  function moveOp(e){
+    const dx=e.clientX-op.x,dy=e.clientY-op.y;
+    if(Math.hypot(dx,dy)<tapPx) return;
+    applyOp(op,op.tool==='inset'?Math.hypot(dx,dy)*op.unit:Math.max(.02,Math.min(.98,.5+dx*op.dir[0]+dy*op.dir[1])));
+  }
+  function endOp(cancel){
+    const o=op; op=null; controls.enabled=true;
+    if(!o.done) return false;
+    if(cancel){restore(o.r,o.before); applySel(o.sb); return true;}
+    const r=o.r,after=snap(r),sa=selSnap();
+    history.push({undo:()=>{restore(r,o.before);applySel(o.sb);},redo:()=>{restore(r,after);applySel(sa);}});
+    return true;
+  }
+
   // Gizmo-Ziehen: Verschieben (Achse), Drehen (Ring), Skalieren (Achse oder Mitte = gleichmäßig).
   // Objektmodus: alle gewählten Objekte (Drehpunkt = Mittelwert ihrer Ursprünge); Bearbeitungsmodus: gewählte Punkte um ihren Mittelpunkt.
   let drag=null;
@@ -606,6 +649,7 @@ export function mountViewport(el){
 
   dom.addEventListener('pointerdown',e=>{
     if(!e.isPrimary&&bx){bx=null; boxEl.hidden=true;}   // zweiter Finger: Rahmen abbrechen, Zoomen/Verschieben mit zwei Fingern
+    if(!e.isPrimary&&op) endOp(true);
     down=(e.isPrimary&&e.button===0)?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
     if(!down) return;
     if(gzA){
@@ -616,15 +660,17 @@ export function mountViewport(el){
       if(h){startDrag(e,h); return;}
     }
     if(state.tool==='slide'&&state.mode==='edit'&&active&&S.v.size){startSlide(e); return;}
+    if((state.tool==='inset'||state.tool==='loopcut')&&state.mode==='edit'&&active&&startOp(e)) return;
     if(state.tool==='select') startBox(e);   // Zaunselect: Ziehen zeichnet den Rahmen (die Drehung der Ansicht ist in diesem Werkzeug gesperrt)
   });
   dom.addEventListener('pointermove',e=>{
-    if(!drag){ if(sl) moveSlide(e); else if(bx) moveBox(e); return; }
+    if(!drag){ if(op) moveOp(e); else if(sl) moveSlide(e); else if(bx) moveBox(e); return; }
     doDrag(e);
   });
-  dom.addEventListener('pointercancel',()=>{endDrag(); if(sl) endSlide(); if(bx){bx=null; boxEl.hidden=true; controls.enabled=true;}});
+  dom.addEventListener('pointercancel',()=>{if(op) endOp(true); endDrag(); if(sl) endSlide(); if(bx){bx=null; boxEl.hidden=true; controls.enabled=true;}});
   dom.addEventListener('pointerup',e=>{
     if(drag){endDrag(); return;}
+    if(op&&endOp()){down=null; return;}
     if(sl&&endSlide()){down=null; return;}
     if(bx&&endBox()){down=null; return;}
     const d=down; down=null;

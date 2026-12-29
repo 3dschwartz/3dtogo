@@ -5,8 +5,8 @@
 
 ## js/core
 - state.js Zustand, set/on · commands.js Undo/Redo (history), actions · keys.js Tastenkürzel
-- editmesh.js Netzdaten, Löschen, Geometrie · meshops.js Extrude, Subdivide, Connect · solidify.js, array.js Modifikatoren · modifiers.js Stapel (`o.mods`, jeder Typ beliebig oft; Objektmatrix `m` für Array bei Drehen/Skalieren)
-- primitives.js · layers.js · project.js (.3dtogo lesen/schreiben) · session.js Autosave, Projekte
+- editmesh.js Netzdaten, Löschen, Geometrie · meshops.js Extrude, Subdivide, Connect · loopinset.js Inset, Loop Cut (Bedienung: `startOp` in viewport.js) · solidify.js, array.js Modifikatoren · modifiers.js Stapel (`o.mods`, jeder Typ beliebig oft; Objektmatrix `m` für Array bei Drehen/Skalieren)
+- primitives.js · layers.js · project.js (.3dtogo lesen/schreiben) · session.js Autosave, Projekte, Startdatei von GitHub (`START_URL`)
 - i18n.js · side.js rechte Leiste · nozoom.js
 
 ## js/ui
