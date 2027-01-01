@@ -7,7 +7,7 @@ import {layerName} from '../core/layers.js';
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const oname=o=>o.label||t(o.key)+(o.n?'.'+String(o.n).padStart(3,'0'):'');
 export function mountOutliner(el){
-  let kind='layer',edit=null,dnd=null,suppress=false;
+  let kind='layer',edit=null,dnd=null,suppress=false,closed=false;
   const L=()=>state.layers;
   const upd=(id,f)=>set({layers:L().map(l=>l.id===id?{...l,...f(l)}:l)});
   const nameHtml=(k,id,text)=>edit&&edit.k===k&&edit.id===id
@@ -24,9 +24,9 @@ export function mountOutliner(el){
     (l.open?tree(l.id,d+1)+state.objects.filter(o=>o.layer===l.id).map(o=>objRow(o,d+1)).join(''):'')).join('');
   const rootObjs=()=>state.objects.filter(o=>o.layer==null||!L().some(l=>l.id===o.layer));
   const draw=()=>{
-    el.innerHTML=`<h2>${t('panel.layers')}</h2><div class="ltools">
+    el.innerHTML=`<h2 class="fold"><span>${t('panel.layers')}</span><span class="caret">${closed?'▸':'▾'}</span></h2><div${closed?' hidden':''}><div class="ltools">
       <button data-a="ladd" title="${t('out.add')}">＋</button><button data-a="rename" title="${t('out.rename')}">✎</button><button data-a="del" title="${t('out.delete')}">🗑</button></div>
-      <div class="body">${L().length?'':`<div class="hint">${t('out.empty')}</div>`}${tree(null,0)}${rootObjs().map(o=>objRow(o,0)).join('')}</div>`;
+      <div class="body">${L().length?'':`<div class="hint">${t('out.empty')}</div>`}${tree(null,0)}${rootObjs().map(o=>objRow(o,0)).join('')}</div></div>`;
     const i=el.querySelector('.rn'); if(i){i.focus(); i.select();}
   };
   const commit=inp=>{
@@ -44,6 +44,7 @@ export function mountOutliner(el){
   el.onclick=e=>{
     if(suppress){suppress=false; return;}
     if(e.target.classList.contains('rn')) return;
+    if(e.target.closest('h2')){closed=!closed; draw(); return;}
     const b=e.target.closest('button'),a=b?.dataset.a,row=e.target.closest('.row');
     if(b&&!row){
       if(a==='ladd'){

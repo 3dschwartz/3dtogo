@@ -22,7 +22,7 @@ export function mountTransform(el){
     });
   };
   const build=()=>{
-    el.innerHTML=`<h2 class="tfh" data-a="tf"><span>${t('tf.title')}</span><span>${open?'▾':'▴'}</span></h2><div class="body"${open?'':' hidden'}>`+
+    el.innerHTML=`<h2 class="tfh fold" data-a="tf"><span>${t('tf.title')}</span><span class="caret">${open?'▾':'▴'}</span></h2><div class="body"${open?'':' hidden'}>`+
       `<div class="tfbar"><button data-a="xyz" class="${link?'active':''}" aria-pressed="${link}" title="${t('tf.link')}">XYZ</button><select data-ap aria-label="${t('tf.applyt')}" title="${t('tf.applyt')}"${state.mode==='edit'?' disabled':''}><option value="">${t('tf.apply')}</option>${[['loc','tf.aloc'],['rot','tf.arot'],['all','tf.aall']].map(([v,k])=>`<option value="${v}">${t(k)}</option>`).join('')}</select></div>`+
       ROWS.map(([k,lab,ph])=>{
         const abs=k==='rot'&&absRot(),label=abs?'tf.rotabs':lab,pl=abs?'':ph;

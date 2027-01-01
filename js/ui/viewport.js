@@ -10,7 +10,7 @@ import {history,actions} from '../core/commands.js';
 import {mountViewCube} from './viewcube.js';
 import {extrude,subdivide,connect} from '../core/meshops.js';
 import {inset,loopCut} from '../core/loopinset.js';
-import {applyOne,evalMods} from '../core/modifiers.js';
+import {applyOne,evalMods,setResolver,depSig} from '../core/modifiers.js';
 import {effVis,effLock} from '../core/layers.js';
 import {createVR} from './vr.js';
 import {t} from '../core/i18n.js';
@@ -191,6 +191,7 @@ export function mountViewport(el){
   // Objekte: jedes hat ein Edit-Mesh (em), ein Three-Mesh und eigene Linien; "active" ist das bearbeitete bzw. zuletzt gewählte Objekt,
   // o.sel markiert die gewählten Objekte (Mehrfachauswahl)
   const objs=[]; let active=null,em=null,obj=null,uid=0; const counts={};
+  setResolver(id=>objs.find(o=>o.id===id));
   const S={v:new Set(),e:new Set(),f:new Set()};
   const act={v:null,e:null,f:null};   // aktives Element (zuletzt gewählt), wird weiß dargestellt
   const clearSel=()=>{S.v.clear();S.e.clear();S.f.clear(); act.v=act.e=act.f=null;};
@@ -198,7 +199,7 @@ export function mountViewport(el){
   // Modifikator nur in der Anzeige; das bearbeitete Objekt zeigt im Bearbeitungsmodus das Grundnetz (Auswahl/Picking)
   const wantSolid=r=>r.mods.length>0&&!(state.mode==='edit'&&r===active);
   function rebuildGeo(r){
-    r.shown=wantSolid(r);
+    r.shown=wantSolid(r); r.sig=r.shown?depSig(r):'';
     let src=r.em;
     if(r.shown) src=evalMods(src,r);
     r.base.geometry.dispose(); r.base.geometry=buf(r.shown?r.em.edges.flatMap(([a,b])=>[...r.em.v[a],...r.em.v[b]]):[]);   // Ursprungsnetz
@@ -325,7 +326,7 @@ export function mountViewport(el){
     // Overlays (Linien, Punkte, Gizmos) behalten ihre Farben
     scene.traverse(x=>{if(x.material&&(x.isLine||x.isPoints||x.isLineSegments2||x.material.isMeshBasicMaterial)) x.material.toneMapped=false;});
     objs.forEach(o=>{
-      if(wantSolid(o)!==o.shown) rebuildGeo(o);
+      if(wantSolid(o)!==o.shown||(o.shown&&depSig(o)!==o.sig)) rebuildGeo(o);
       o.mesh.visible=o.visible&&effVis(state.layers,o.layer);
       o.wire.visible=sw; o.base.visible=sw; o.nlines.visible=nm;
       const mt=matOf(o),img=o.key==='o.image'&&!!mt.tex;
@@ -561,7 +562,23 @@ export function mountViewport(el){
     return min<.03?cand.filter(c=>c.a<=min+.004).sort((p,q)=>p.distance-q.distance)[0]:null;
   }
   // VR: 3D-Modus; Objektmodus wirkt auf ganze Objekte, Bearbeitungsmodus auf Punkte/Kanten/Flächen (wie am Bildschirm)
+  // VR-Gizmo: zum Werkzeug passend an der Auswahl anzeigen (Größe nach Abstand zum Kopf)
+  function vrGizmo(tool,head){
+    gzM.visible=gzR.visible=gzS.visible=false;
+    const edit=state.mode==='edit',has=!!active&&(edit?S.v.size>0:selRecs().length>0);
+    const g={move:gzM,rotate:gzR,scale:gzS}[tool]; if(!g||!has) return null;
+    g.position.copy(edit?centerW():centerObjs(selRecs())); g.scale.setScalar(head.distanceTo(g.position)*.15);
+    g.visible=true; g.updateMatrixWorld(true); return g;
+  }
   const vrEdit={
+    gizmo:vrGizmo,
+    pickGizmo:(ray,tool,head)=>{
+      const g=vrGizmo(tool,head); if(!g) return null;
+      const hs=ray.intersectObject(g,true),h=hs.find(x=>x.object.userData.axis===3)||hs[0]; if(!h) return null;
+      const i=h.object.userData.axis;
+      return {distance:h.distance,axis:i===3?null:AX[i].clone(),size:g.scale.x,g:{ts:getTargets(),c:g.position.clone(),edit:state.mode==='edit'}};
+    },
+    none:()=>pickObj(null,false),
     mode:m=>actions.setMode(m),
     selMode:m=>set({sel:m}),
     pickElement:ray=>{
@@ -925,11 +942,12 @@ export function mountViewport(el){
   actions.addMod=mod=>editMods(l=>{l.push(mod);});   // neuer Modifikator kommt ans Ende (wie Blender)
   actions.setMod=(i,mod)=>editMods(l=>{if(!l[i]) return false; l[i]=mod;});
   actions.removeMod=i=>editMods(l=>{l.splice(i,1);});
-  actions.moveMod=(i,d)=>editMods(l=>{if(!l[i]||!l[i+d]) return false; [l[i],l[i+d]]=[l[i+d],l[i]];});
+  actions.moveMod=(i,j)=>editMods(l=>{if(!l[i]||!l[j]) return false; l.splice(j,0,l.splice(i,1)[0]);});
+  actions.foldMod=i=>{const m=active?.mods[i]; if(m){m.min=!m.min; syncList();}};   // nur Anzeige, kein Undo-Schritt
   // Anwenden: das Ergebnis dieses Modifikators wird zum Grundnetz, der Modifikator entfällt
   actions.applyMod=i=>{
     const r=active; if(!r||!r.mods[i]) return;
-    const sb=selSnap(),before=snap(r),list=structuredClone(r.mods),res=applyOne(r.em,list[i],r.m),rest=list.filter((_,k)=>k!==i);
+    const sb=selSnap(),before=snap(r),list=structuredClone(r.mods),res=applyOne(r.em,list[i],r),rest=list.filter((_,k)=>k!==i);
     const after={v:res.v.map(p=>[...p]),f:res.f.map(f=>[...f]),e:res.edges.map(x=>[...x])};
     const run=()=>{r.mods=structuredClone(rest); restore(r,after); syncList();};
     run(); const sa=selSnap();

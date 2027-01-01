@@ -118,3 +118,11 @@ input[type=text]{background:var(--bg-field);color:var(--text);border:1px solid v
 .vcube-ui button.free{background:#2e7d32}
 .vcube-ui button[data-v=proj]:not(.active){opacity:.6}
 .vcube-ui svg{display:block;margin:auto}
+.fold{display:flex;justify-content:space-between;align-items:center;cursor:pointer;min-height:var(--hit)}
+.caret{font-size:20px;line-height:1}
+.modhead{cursor:grab;touch-action:none;min-height:var(--hit)}
+.modhead .caret{min-width:28px;padding:0}
+.dragging{opacity:.5}
+[data-x].dropt{outline:2px solid var(--accent);outline-offset:-2px}
+.field.wide{grid-template-columns:90px 1fr;margin-bottom:4px}
+.field.wide select{min-width:0}

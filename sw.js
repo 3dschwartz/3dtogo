@@ -1,9 +1,10 @@
-const V='3dtogo-v33';
+const V='3dtogo-v34';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
 'index.html',
 'js/core/array.js',
+'js/core/boolean.js',
 'js/core/commands.js',
 'js/core/editmesh.js',
 'js/core/i18n.js',

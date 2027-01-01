@@ -17,6 +17,7 @@ function readMods(o){
   const list=Array.isArray(o.modifiers)?o.modifiers:[...new Set([...(o.modifierOrder||[]),'solid','array'])]
     .map(k=>{const p=k==='solid'?o.solidify:k==='array'?o.array:null; return p&&{...p,type:k};}).filter(Boolean);
   return list.flatMap(m=>m?.type==='solid'&&Number.isFinite(m.t)?[{type:'solid',t:m.t,off:m.off||0}]
+    :m?.type==='bool'?[{type:'bool',op:['union','intersect'].includes(m.op)?m.op:'difference',target:m.target??null}]
     :m?.type==='array'&&Number.isFinite(m.n)?[{type:'array',n:m.n,rel:vec3(m.rel),off:vec3(m.off)}]:[]);
 }
 
