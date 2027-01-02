@@ -563,18 +563,20 @@ export function mountViewport(el){
   }
   // VR: 3D-Modus; Objektmodus wirkt auf ganze Objekte, Bearbeitungsmodus auf Punkte/Kanten/Flächen (wie am Bildschirm)
   // VR-Gizmo: zum Werkzeug passend an der Auswahl anzeigen (Größe nach Abstand zum Kopf)
-  function vrGizmo(tool,head){
+  function vrGizmo(tool,head,lockN){   // lockN = Normalenachse der gesperrten 2D-Ebene (Three: 0/1/2) oder null
     gzM.visible=gzR.visible=gzS.visible=false;
     const edit=state.mode==='edit',has=!!active&&(edit?S.v.size>0:selRecs().length>0);
     const g={move:gzM,rotate:gzR,scale:gzS}[tool]; if(!g||!has) return null;
     g.position.copy(edit?centerW():centerObjs(selRecs())); g.scale.setScalar(head.distanceTo(g.position)*.15);
+    // in der 2D-Ebene: keine Pfeile in Normalenrichtung, beim Drehen nur der Ring um die Normale
+    g.children.slice(0,3).forEach((c,i)=>{const n=lockN!=null&&Math.abs(AX[i].getComponent(lockN))>.5; c.visible=lockN==null||(tool==='rotate'?n:!n);});
     g.visible=true; g.updateMatrixWorld(true); return g;
   }
   const vrEdit={
     gizmo:vrGizmo,
-    pickGizmo:(ray,tool,head)=>{
-      const g=vrGizmo(tool,head); if(!g) return null;
-      const hs=ray.intersectObject(g,true),h=hs.find(x=>x.object.userData.axis===3)||hs[0]; if(!h) return null;
+    pickGizmo:(ray,tool,head,lockN)=>{
+      const g=vrGizmo(tool,head,lockN); if(!g) return null;
+      const hs=ray.intersectObject(g,true).filter(x=>x.object.userData.axis===3||x.object.parent.visible),h=hs.find(x=>x.object.userData.axis===3)||hs[0]; if(!h) return null;
       const i=h.object.userData.axis;
       return {distance:h.distance,axis:i===3?null:AX[i].clone(),size:g.scale.x,g:{ts:getTargets(),c:g.position.clone(),edit:state.mode==='edit'}};
     },
@@ -586,25 +588,29 @@ export function mountViewport(el){
       if(!h&&active&&!state.add) selStep(()=>{clearSel(); set({tick:performance.now()});});   // ins Leere = Auswahl aufheben
       return h;
     },
-    beginElement:({h})=>{
+    // Markieren (Zeigefinger): an-/abwählen, auch mehrere; verschoben wird erst nach der Bestätigung
+    markElement:({h})=>{
       const k=state.sel==='vertex'?'v':state.sel==='edge'?'e':'f';
       selStep(()=>{
         const cur=S[k];
-        if(!cur.has(h)){if(!state.add) cur.clear(); cur.add(h); act[k]=h;}   // Gewähltes bleibt gewählt, damit alles zusammen wandert
+        if(cur.has(h)){cur.delete(h); if(act[k]===h) act[k]=null;} else {cur.add(h); act[k]=h;}
         set({tick:performance.now()});
       });
-      return S.v.size?{ts:snapTargets([{r:active,idx:[...S.v]}]),c:centerW(),edit:true}:null;
     },
+    isMarked:({h})=>(state.sel==='vertex'?S.v:state.sel==='edge'?S.e:S.f).has(h),
+    markObject:r=>selStep(()=>{r.sel=!r.sel; if(r.sel) activate(r); else if(r===active){const o=selRecs().pop(); if(o) activate(o);} syncList();}),
+    marked:()=>selRecs().filter(o=>o.mesh.visible),
+    hasMarked:()=>state.mode==='edit'?!!active&&S.v.size>0:selRecs().length>0,
+    begin:()=>state.mode==='edit'?{ts:snapTargets([{r:active,idx:[...S.v]}]),c:centerW(),edit:true}:{ts:snapTargets(selRecs().map(wholeOf)),c:centerObjs(selRecs())},
     center:()=>state.mode==='edit'&&active&&S.v.size?centerW():active?new THREE.Box3().setFromObject(active.mesh).getCenter(new THREE.Vector3()):new THREE.Vector3(),
     overlay:show=>{ov.visible=show&&state.mode==='edit'&&!!active&&active.mesh.visible;},
     pick:ray=>{const h=ray.intersectObjects(objs.filter(pickable).map(o=>o.mesh),false)[0]; return h?{rec:h.object.userData.rec,distance:h.distance}:null;},
     exists:r=>objs.includes(r)&&r.mesh.visible,
-    begin:r=>{pickObj(r,false); return {ts:snapTargets([wholeOf(r)]),c:pivotOf(r).clone()};},
     apply:(g,xf,a,dq)=>applyTargets(g.ts,g.c,!!g.edit,xf,a,1,dq),
     end:g=>pushTransform(g.ts),
     undo:()=>history.undo(),
     ensure:()=>{if(!objs.length) actions.addObject('cube');},
-    exit:()=>set({tick:performance.now()})
+    exit:()=>{[gzM,gzR,gzS].forEach(g=>g.children.forEach(c=>{c.visible=true;})); set({tick:performance.now()});}
   };
 
   // Rahmenauswahl (Box Select): Ziehen zeichnet einen Rahmen, die Ansicht bleibt dabei stehen; gewählt wird alles im Rahmen, auch Verdecktes
@@ -693,6 +699,13 @@ export function mountViewport(el){
     const d=down; down=null;
     if(d&&e.isPrimary&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<tapPx&&performance.now()-d.t<tapMs) selStep(()=>click(e));
   });
+  // Touch/Stift: Doppeltipp ins Leere hebt die Auswahl auf, auch bei aktivem „Auswahl erweitern“
+  let emptyTap=null;
+  function doubleEmpty(e,empty){
+    const p=emptyTap; emptyTap=empty&&e.pointerType!=='mouse'?{x:e.clientX,y:e.clientY,t:performance.now()}:null;
+    if(!emptyTap||!p||emptyTap.t-p.t>500||Math.hypot(p.x-emptyTap.x,p.y-emptyTap.y)>50) return false;
+    emptyTap=null; return true;
+  }
   function click(e){
     const r=dom.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
     const add=e.shiftKey||e.ctrlKey||e.metaKey||state.add;
@@ -702,6 +715,7 @@ export function mountViewport(el){
       list.forEach(m=>m.updateMatrixWorld());
       const hit=rc.intersectObjects(list,false)[0];
       pickObj(hit?hit.object.userData.rec:null,add);
+      if(doubleEmpty(e,!hit)){objs.forEach(o=>{o.sel=false;}); syncList();}
       return;
     }
     obj.updateMatrixWorld();
@@ -723,7 +737,8 @@ export function mountViewport(el){
       }
     }
     const kk=sm==='vertex'?'v':sm==='edge'?'e':'f',cur=sm==='vertex'?S.v:sm==='edge'?S.e:S.f;
-    if(hit===null){ if(!add){cur.clear(); act[kk]=null;} }
+    if(doubleEmpty(e,hit===null)) clearSel();
+    else if(hit===null){ if(!add){cur.clear(); act[kk]=null;} }
     else if(add){ if(cur.has(hit)){cur.delete(hit); if(act[kk]===hit) act[kk]=null;} else {cur.add(hit); act[kk]=hit;} }
     else{ cur.clear(); cur.add(hit); act[kk]=hit; }
     set({tick:performance.now()});

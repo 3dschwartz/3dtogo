@@ -20,9 +20,9 @@ export function mountProperties(el){
       `<button data-a="mapply">${t('mod.apply')}</button><button data-a="mdel" title="${t('mod.remove')}">✕</button></div>`;
     return h2('mod',t('panel.mod'))+`<div class="body"${closed.mod?' hidden':''}>`+o.mods.map((m,i)=>{
       const n=nr[m.type]??0; nr[m.type]=n+1;
-      const name=(m.type==='solid'?'Solidify':m.type==='array'?'Array':t('mod.bool'))+(n?'.'+String(n).padStart(3,'0'):'');
-      return `<div data-x="${i}">`+head(m,i,name)+(m.min?'':m.type==='solid'?solidHtml(m):m.type==='array'?arrHtml(m):boolHtml(m))+`</div>`;
-    }).join('')+`<button data-a="sadd">＋ Solidify</button> <button data-a="aadd">＋ Array</button> <button data-a="badd">＋ ${t('mod.bool')}</button></div>`;
+      const name=(m.type==='mirror'?'Mirror':m.type==='solid'?'Solidify':m.type==='array'?'Array':t('mod.bool'))+(n?'.'+String(n).padStart(3,'0'):'');
+      return `<div data-x="${i}">`+head(m,i,name)+(m.min?'':m.type==='solid'?solidHtml(m):m.type==='array'?arrHtml(m):m.type==='mirror'?mirHtml(m):boolHtml(m))+`</div>`;
+    }).join('')+`<button data-a="sadd">＋ Solidify</button> <button data-a="aadd">＋ Array</button> <button data-a="badd">＋ ${t('mod.bool')}</button> <button data-a="xadd">＋ Mirror</button></div>`;
   };
   const others=()=>state.objects.filter(x=>x.id!==state.activeId);
   const opt=(v,label,cur)=>`<option value="${v}"${v===cur?' selected':''}>${label}</option>`;
@@ -32,6 +32,9 @@ export function mountProperties(el){
     <div class="field"><label>${t('mod.dir')}</label><input type="range" min="-1" max="1" step="0.01" data-s="off" value="${s.off}"><output>${fmt2(s.off)}</output></div>`;
   const arrHtml=a=>`<div class="field"><label>${t('mod.count')}</label><input type="number" data-r="n" step="1" min="1" max="100" value="${a.n}"><span></span></div>`+
     ['rel','off'].map(g=>[0,1,2].map(i=>`<div class="field"><label>${t('mod.'+g)} ${'XYZ'[i]}</label><input type="number" data-r="${g}" data-i="${i}" step="0.1" value="${a[g][i]}"><span>${g==='off'?'m':''}</span></div>`).join('')).join('');
+  const mirHtml=m=>`<div class="field wide"><label>${t('mod.axis')}</label><span class="checks">${[0,1,2].map(i=>`<label class="ax ax${i}"><input type="checkbox" data-m="axis" data-i="${i}"${m.axis[i]?' checked':''}>${'XYZ'[i]}</label>`).join('')}</span></div>
+    <div class="field"><label>${t('mod.merge')}</label><span class="checks"><input type="checkbox" data-m="merge" aria-label="${t('mod.merge')}"${m.merge?' checked':''}></span></div>
+    <div class="field"><label>${t('mod.dist')}</label><input type="number" data-m="dist" step="0.001" min="0" value="${m.dist}"><span>m</span></div>`;
   const draw=()=>{
     const m=cur();
     el.innerHTML=h2('mat',t('panel.material'))+`<div class="body"${closed.mat?' hidden':''}>`+(!m?`<div class="hint">${t('mat.none')}</div>`:
@@ -62,6 +65,13 @@ export function mountProperties(el){
       const x=+e.target.closest('[data-x]').dataset.x,mod=solidObj()?.mods[x]; if(!mod) return;
       actions.setMod?.(x,{...mod,[bk]:bk==='op'?e.target.value:e.target.value===''?null:+e.target.value}); return;
     }
+    const mk=e.target.dataset.m;
+    if(mk){
+      const x=+e.target.closest('[data-x]').dataset.x,mod=solidObj()?.mods[x]; if(!mod) return;
+      const a=structuredClone(mod),v=parseFloat(String(e.target.value).replace(',','.'));
+      if(mk==='axis') a.axis[+e.target.dataset.i]=e.target.checked; else if(mk==='merge') a.merge=e.target.checked; else if(Number.isFinite(v)) a.dist=Math.max(0,v); else return;
+      actions.setMod?.(x,a); return;
+    }
     const sk=e.target.dataset.s,g=e.target.dataset.r;
     if(sk||g){
       const x=+e.target.closest('[data-x]').dataset.x,mod=solidObj()?.mods[x];
@@ -84,6 +94,7 @@ export function mountProperties(el){
     if(a==='mapply'){actions.applyMod?.(x); return;}
     if(a==='mdel'){actions.removeMod?.(x); return;}
     if(a==='sadd'){actions.addMod?.({type:'solid',t:.05,off:-1}); return;}
+    if(a==='xadd'){actions.addMod?.({type:'mirror',axis:[true,false,false],merge:true,dist:.001}); return;}
     if(a==='aadd'){actions.addMod?.({type:'array',n:2,rel:[1,0,0],off:[0,0,0]}); return;}
     if(!a||!cur()) return;
     if(a==='mnew') actions.newMaterial?.();

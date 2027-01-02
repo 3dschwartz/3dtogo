@@ -1,4 +1,4 @@
-const V='3dtogo-v34';
+const V='3dtogo-v35';
 const FILES=['./',
 'css/layout.css',
 'css/theme.css',
@@ -12,6 +12,7 @@ const FILES=['./',
 'js/core/layers.js',
 'js/core/loopinset.js',
 'js/core/meshops.js',
+'js/core/mirror.js',
 'js/core/modifiers.js',
 'js/core/nozoom.js',
 'js/core/primitives.js',

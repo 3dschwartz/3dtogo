@@ -38,7 +38,7 @@ export function createPanel(){
     g.fillText(text,c.width/2,c.height/2,c.width-12); tex.needsUpdate=true;
   };
   // on = 3D-Modus aktiv; dann sind auch Modus und Werkzeuge sichtbar (Punkt/Kante/Fläche nur im Bearbeitungsmodus)
-  function draw(on,tool,locked){
+  function draw(on,tool,locked,plane){
     const edit=state.mode==='edit';
     let y=0;
     rows.forEach(row=>{
@@ -48,7 +48,7 @@ export function createPanel(){
     });
     buttons.forEach(b=>{
       const {id,c,tex}=b.userData;
-      if(id==='lock') return paint(c,tex,locked?'#a33a32':'#3c7a3c',locked?'🔒':'🔓',56);
+      if(id==='lock') return paint(c,tex,locked?'#a33a32':'#3c7a3c',locked?'🔒 '+plane:'🔓',56);
       const active=id===tool||(id==='toggle'&&on)||(id==='object'&&!edit)||(id==='edit'&&edit)||id===state.sel;
       paint(c,tex,active?'#4772b3':'#2b2b2b',id==='toggle'?t(on?'vr.3don':'vr.3doff'):t(LABEL[id]||'vr.'+id),id==='home'?40:52);
     });
